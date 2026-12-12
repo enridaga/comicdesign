@@ -24,6 +24,7 @@
 
 # Generated PDFs in examples (keep the documentation PDF, if any)
 examples/*.pdf
+doc/*.pdf
 
 # Editors / OS
 .DS_Store

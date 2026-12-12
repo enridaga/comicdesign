@@ -63,6 +63,8 @@
   bleed = 3mm, margin = 12mm, grid = 3x4, gutter = 4mm, layout = {2,2,2},
   lettering = caps, lettering font = {}, lettering size = 8.5pt,
   sfx font = {}, caption color = yellow!15,
+  max words/.store in = \cd@maxwords,
+  max words = 35,
 }
 
 % Paper formats (trim size, i.e. the final page)
@@ -319,6 +321,7 @@
 % \cd@show{type}{key}{field}: the field, or a red ?key? with a warning
 \newcommand\cd@undefined[2]{%
   \ClassWarning{comicdesign}{Undefined #1 `#2'}%
+  \cd@noteundefined{#1}{#2}%
   \textcolor{red}{?#2?}}
 \newcommand\cd@show[3]{%
   \cd@ifentry{#1}{#2}{\cd@field{#1}{#2}{#3}}{\cd@undefined{#1}{#2}}}
@@ -436,6 +439,14 @@
     \ifx\cd@p@read\@empty \edef\cd@p@read{\the\cd@npanels}\fi
     \expandafter\xdef\csname cd@panel@id@\the\cd@gpanel\endcsname{\cd@p@id}%
     \expandafter\xdef\csname cd@panel@read@\the\cd@gpanel\endcsname{\cd@p@read}%
+    % duplicates
+    \ifcsname cd@idused@\cd@p@id\endcsname
+      \ClassWarning{comicdesign}{Duplicate panel id `\cd@p@id'}\fi
+    \expandafter\gdef\csname cd@idused@\cd@p@id\endcsname{}%
+    \ifcsname cd@readused@\cd@pagelabel @\cd@p@read\endcsname
+      \ClassWarning{comicdesign}{Duplicate reading order \cd@p@read\space
+        on page \cd@pagelabel}\fi
+    \expandafter\gdef\csname cd@readused@\cd@pagelabel @\cd@p@read\endcsname{}%
     % location and time: inherited from the current scene
     \ifx\cd@p@loc\relax \let\cd@p@loc\cd@curloc \fi
     \ifx\cd@p@time\relax \let\cd@p@time\cd@curtime \fi
@@ -561,8 +572,9 @@
     \begin{scope}
       \edef\cd@tmp{\noexpand\clip \cd@shapepath;}\cd@tmp
       \gdef\cd@breakouts{}\gdef\cd@textlayer{}\gdef\cd@annotlayer{}%
-      \global\cd@ntext=0 \global\cd@nballoon=0
+      \global\cd@ntext=0 \global\cd@nballoon=0 \global\cd@nwords=0
       \cd@resetcursor
+      \cd@recpanel{#1}%
       \csname cd@panel@body@#1\endcsname
     \end{scope}
     \edef\cd@tmp{\noexpand\path[cd frame/\cd@p@frame] \cd@shapepath;}\cd@tmp
@@ -575,10 +587,11 @@
     \ifcd@opt@draft \cd@annotlayer \fi
     \gdef\cd@annotlayer{}%
     \ifcd@opt@draft
+      \cd@checkwords{#1}%
       \node[anchor=south west, inner sep=0.5pt, text=cd@labelcolor,
             font=\sffamily\tiny, align=left]
         at (\cd@bx,\cd@yt)
-        {\csname cd@panel@id@#1\endcsname\
+        {\cd@wordsflag\csname cd@panel@id@#1\endcsname\
          \textperiodcentered\ \csname cd@panel@read@#1\endcsname
          \ifx\cd@p@shot\@empty\ifx\cd@p@angle\@empty\else\cd@shotlabel\fi
          \else\cd@shotlabel\fi
@@ -847,10 +860,18 @@
   \endgroup}
 
 %% ---- User commands (inside a panel) --------------------------------
-\NewDocumentCommand\character{m O{}}{\cd@dispatch{\cd@drawcharacter{#1}{#2}}{#2}}
-\NewDocumentCommand\prop{m O{}}{\cd@dispatch{\cd@drawprop{#1}{#2}}{#2}}
-\NewDocumentCommand\detail{m m O{}}{\cd@dispatch{\cd@drawdetail{#1}{#2}{#3}}{#3}}
-\NewDocumentCommand\element{m O{}}{\cd@dispatch{\cd@drawelement{#1}{#2}}{#2}}
+\NewDocumentCommand\character{m O{}}{%
+  \cd@useentry{character}{#1}\cd@recchar{#1}%
+  \cd@dispatch{\cd@drawcharacter{#1}{#2}}{#2}}
+\NewDocumentCommand\prop{m O{}}{%
+  \cd@useentry{prop}{#1}\cd@rec{\cd@sc@prop{#1}}%
+  \cd@dispatch{\cd@drawprop{#1}{#2}}{#2}}
+\NewDocumentCommand\detail{m m O{}}{%
+  \cd@useentry{character}{#1}\cd@rec{\cd@sc@detail{#1}{#2}}%
+  \cd@dispatch{\cd@drawdetail{#1}{#2}{#3}}{#3}}
+\NewDocumentCommand\element{m O{}}{%
+  \cd@rec{\cd@sc@element{#1}}%
+  \cd@dispatch{\cd@drawelement{#1}{#2}}{#2}}
 
 %% ------------------------------------------------------------------
 %% Text read by the reader: captions, balloons, sound effects, signs
@@ -1177,10 +1198,17 @@
 
 %% ---- User commands (inside a panel) --------------------------------
 \newcommand\cd@totext[1]{\g@addto@macro\cd@textlayer{#1}}
-\NewDocumentCommand\balloon{m +m O{}}{\cd@totext{\cd@drawballoon{#1}{#2}{#3}}}
-\NewDocumentCommand\narration{+m O{}}{\cd@totext{\cd@drawcaption{#1}{#2}}}
-\NewDocumentCommand\sfx{m O{}}{\cd@totext{\cd@drawsfx{#1}{#2}}}
-\NewDocumentCommand\sign{m O{}}{\cd@drawsign{#1}{#2}}
+\NewDocumentCommand\balloon{m +m O{}}{%
+  \cd@ifblank{#1}{}{\cd@useentry{character}{#1}}%
+  \cd@addwords{#2}\cd@rec{\cd@sc@balloon{#1}{#2}{#3}}%
+  \cd@totext{\cd@drawballoon{#1}{#2}{#3}}}
+\NewDocumentCommand\narration{+m O{}}{%
+  \cd@addwords{#1}\cd@rec{\cd@sc@caption{#1}}%
+  \cd@totext{\cd@drawcaption{#1}{#2}}}
+\NewDocumentCommand\sfx{m O{}}{%
+  \cd@rec{\cd@sc@sfx{#1}}\cd@totext{\cd@drawsfx{#1}{#2}}}
+\NewDocumentCommand\sign{m O{}}{%
+  \cd@rec{\cd@sc@sign{#1}}\cd@drawsign{#1}{#2}}
 % \caption is the comic caption, unless the class option caption=narration
 \def\cd@tmp{narration}\edef\cd@tmpb{\cd@opt@caption}
 \ifx\cd@tmp\cd@tmpb\else
@@ -1287,8 +1315,10 @@
 
 %% ---- User commands (inside a panel) --------------------------------
 \newcommand\cd@toannot[1]{\g@addto@macro\cd@annotlayer{#1}}
-\NewDocumentCommand\describe{+m O{}}{\cd@toannot{\cd@drawdescribe{#1}{#2}}}
-\NewDocumentCommand\note{+m O{}}{\cd@toannot{\cd@drawnote{#1}{#2}}}
+\NewDocumentCommand\describe{+m O{}}{%
+  \cd@recdescribe{#1}\cd@toannot{\cd@drawdescribe{#1}{#2}}}
+\NewDocumentCommand\note{+m O{}}{%
+  \cd@recnote{#1}\cd@toannot{\cd@drawnote{#1}{#2}}}
 \NewDocumentCommand\motion{m O{}}{\cd@toannot{\cd@drawmotion{#1}{#2}}}
 
 %% ------------------------------------------------------------------
@@ -1333,7 +1363,9 @@
 \newcommand\cd@comp@heading[1]{%
   \par\bigskip{\sffamily\large\bfseries #1}\par\smallskip}
 \newcommand\cd@comp@entry[2]{% #1 type, #2 key
+  \begingroup
   \noindent\hangindent=8mm\hangafter=1
+  \cd@ifpages{#1}{#2}{\color{black}}{\color{black!45}}%
   \ifx\cd@comp@withmark\@empty
     \makebox[8mm][l]{\cd@comp@swatch{#1}{#2}}%
   \else
@@ -1344,9 +1376,11 @@
   \quad{\small\ttfamily #2}%
   \ifx\cd@comp@withmark\@empty\else
     \quad{\small\sffamily [\cd@field{#1}{#2}{short}]}\fi
+  \quad{\small\sffamily\cd@ifpages{#1}{#2}{%
+    \cd@npages{#1}{#2}\ \cd@printpages{#1}{#2}}{(not used)}}%
   \edef\cd@tmp{\cd@field{#1}{#2}{description}}%
   \ifx\cd@tmp\@empty\else\newline \cd@field{#1}{#2}{description}\fi
-  \par\smallskip}
+  \par\endgroup\smallskip}
 \newcommand\cd@comp@swatch[2]{%
   \edef\cd@tmp{\cd@field{#1}{#2}{background}}%
   \ifx\cd@tmp\@empty\else
@@ -1374,6 +1408,248 @@
   \cd@comp@section{prop}{Props}{1}%
   \cd@comp@section{location}{Locations}{0}%
   \cd@comp@section{time}{Times}{0}%
+  \par\endgroup
+  \restoregeometry
+}
+
+%% ------------------------------------------------------------------
+%% Checks, index and script
+%% ------------------------------------------------------------------
+\newif\ifcd@recording \cd@recordingtrue
+\newcount\cd@nwords
+\def\cd@wordsflag{}
+
+\ExplSyntaxOn
+% ---- undefined keys: one summary at the end
+\seq_new:N \g__cd_undefined_seq
+\cs_new_protected:Npn \cd@noteundefined #1 #2
+  {
+    \seq_if_in:NnF \g__cd_undefined_seq {#1~`#2'}
+      { \seq_gput_right:Nn \g__cd_undefined_seq {#1~`#2'} }
+  }
+% ---- words in a panel
+\cs_new_protected:Npn \cd@addwords #1
+  {
+    \seq_set_split:Nnn \l_tmpa_seq { ~ } {#1}
+    \seq_remove_all:Nn \l_tmpa_seq { }
+    \global\advance\cd@nwords by \seq_count:N \l_tmpa_seq \scan_stop:
+  }
+\cs_new_protected:Npn \cd@checkwords #1
+  {
+    \int_compare:nNnTF { \cd@nwords } > { \cd@maxwords }
+      {
+        \def\cd@wordsflag
+          { \textcolor{red}{\bfseries !~\the\cd@nwords\ words}~ }
+        \bool_if:NT \g__cd_warnwords_bool
+          {
+            \ClassWarning{comicdesign}{Panel~`\use:c{cd@panel@id@#1}'~has~
+              \the\cd@nwords\space words~(max~\cd@maxwords)}
+          }
+      }
+      { \def\cd@wordsflag{} }
+  }
+\bool_new:N \g__cd_warnwords_bool
+\bool_gset_true:N \g__cd_warnwords_bool
+
+% ---- usage of registry entries, and pages (through the aux file)
+\cs_new_protected:Npn \cd@useentry #1 #2
+  {
+    \cs_gset:cpn { cd@used@#1@#2 } { }
+    \ifcd@recording
+      \iow_now:Nx \@auxout { \token_to_str:N \cd@indexentry {#1} {#2} {\cd@pagelabel} }
+    \fi
+  }
+\cs_new_protected:Npn \cd@indexentry #1 #2 #3
+  {
+    \clist_if_exist:cF { g__cd_pages_#1_#2_clist }
+      { \clist_new:c { g__cd_pages_#1_#2_clist } }
+    \clist_if_in:cnF { g__cd_pages_#1_#2_clist } {#3}
+      { \clist_gput_right:cn { g__cd_pages_#1_#2_clist } {#3} }
+  }
+\cs_new:Npn \cd@ifpages #1 #2
+  {
+    \clist_if_exist:cTF { g__cd_pages_#1_#2_clist }
+      { \clist_if_empty:cTF { g__cd_pages_#1_#2_clist } { \use_ii:nn } { \use_i:nn } }
+      { \use_ii:nn }
+  }
+\cs_new:Npn \cd@npages #1 #2
+  { \int_compare:nNnTF { \clist_count:c { g__cd_pages_#1_#2_clist } } = { 1 } { p. } { pp. } }
+% sorted, with ranges: 1, 3--5, 8
+\seq_new:N \l__cd_pages_seq
+\cs_new_protected:Npn \cd@printpages #1 #2
+  {
+    \seq_set_from_clist:Nc \l__cd_pages_seq { g__cd_pages_#1_#2_clist }
+    \seq_sort:Nn \l__cd_pages_seq
+      { \int_compare:nNnTF {##1} > {##2} { \sort_return_swapped: } { \sort_return_same: } }
+    \int_set:Nn \l_tmpa_int { -10 }   % start of the current range
+    \int_set:Nn \l_tmpb_int { -10 }   % last page seen
+    \bool_set_true:N \l_tmpa_bool     % first item
+    \seq_map_inline:Nn \l__cd_pages_seq
+      {
+        \int_compare:nNnTF {##1} = { \l_tmpb_int + 1 }
+          { \int_set:Nn \l_tmpb_int {##1} }
+          {
+            \__cd_flush_range:
+            \bool_if:NF \l_tmpa_bool { ,~ }
+            \bool_set_false:N \l_tmpa_bool
+            \int_set:Nn \l_tmpa_int {##1} \int_set:Nn \l_tmpb_int {##1}
+            ##1
+          }
+      }
+    \__cd_flush_range:
+  }
+\cs_new:Npn \__cd_flush_range:
+  {
+    \int_compare:nNnT { \l_tmpb_int } > { \l_tmpa_int }
+      { -- \int_use:N \l_tmpb_int }
+    \int_set_eq:NN \l_tmpa_int \l_tmpb_int
+  }
+
+% end of the run: summaries in the log
+\AddToHook{enddocument/afterlastpage}
+  {
+    \seq_if_empty:NF \g__cd_undefined_seq
+      {
+        \ClassWarningNoLine{comicdesign}{\seq_count:N \g__cd_undefined_seq\space
+          undefined~key(s):~\seq_use:Nn \g__cd_undefined_seq {,~}}
+      }
+    \clist_map_inline:nn { character, prop, location, time }
+      {
+        \seq_map_inline:cn { g__cd_#1_seq }
+          {
+            \cs_if_exist:cF { cd@used@#1@##1 }
+              { \ClassWarningNoLine{comicdesign}{#1~`##1'~is~never~used} }
+          }
+      }
+  }
+
+% ---- the script: what each panel contains, recorded while drawing
+\seq_new:N \g__cd_pages_seq          % page labels, in order
+\cs_new_protected:Npn \cd@recpanel #1
+  {
+    \ifcd@recording
+      \seq_if_exist:cF { g__cd_page_\cd@pagelabel _seq }
+        {
+          \seq_new:c { g__cd_page_\cd@pagelabel _seq }
+          \seq_gput_right:Nx \g__cd_pages_seq { \cd@pagelabel }
+          \ifcd@spread \cs_gset:cpn { cd@spreadpage@\cd@pagelabel } { } \fi
+        }
+      \seq_gput_right:cn { g__cd_page_\cd@pagelabel _seq } {#1}
+      \tl_gclear_new:c { g__cd_script_#1_tl }
+      \tl_gclear_new:c { g__cd_desc_#1_tl }
+      \tl_gclear_new:c { g__cd_notes_#1_tl }
+      \clist_gclear_new:c { g__cd_chars_#1_clist }
+      \cs_gset:cpx { cd@panel@shot@#1 } { \cd@p@shot }
+      \cs_gset:cpx { cd@panel@angle@#1 } { \cd@p@angle }
+      % location and time are "used" on this page
+      \tl_if_empty:cF { cd@panel@loc@#1 }
+        { \exp_args:Nnv \cd@useentry {location} { cd@panel@loc@#1 } }
+      \tl_if_empty:cF { cd@panel@time@#1 }
+        { \exp_args:Nnv \cd@useentry {time} { cd@panel@time@#1 } }
+    \fi
+  }
+\cs_new_protected:Npn \cd@rec #1
+  { \ifcd@recording \tl_gput_right:cn { g__cd_script_\cd@curpanel _tl } {#1} \fi }
+\cs_new_protected:Npn \cd@recdescribe #1
+  { \ifcd@recording \tl_gput_right:cn { g__cd_desc_\cd@curpanel _tl } {#1~} \fi }
+\cs_new_protected:Npn \cd@recnote #1
+  { \ifcd@recording \tl_gput_right:cn { g__cd_notes_\cd@curpanel _tl } { \cd@sc@note {#1} } \fi }
+\cs_new_protected:Npn \cd@recchar #1
+  {
+    \ifcd@recording
+      \clist_if_in:cnF { g__cd_chars_\cd@curpanel _clist } {#1}
+        { \clist_gput_right:cn { g__cd_chars_\cd@curpanel _clist } {#1} }
+    \fi
+  }
+% printing
+\cs_new_protected:Npn \cd@printscriptpages
+  {
+    \seq_if_empty:NT \g__cd_pages_seq
+      {
+        \ClassWarning{comicdesign}{\token_to_str:N\printscript\space
+          is~empty:~put~it~after~the~comic~pages}
+      }
+    \seq_map_inline:Nn \g__cd_pages_seq
+      {
+        \cd@sc@pageheading {##1}
+        \seq_set_eq:Nc \l_tmpa_seq { g__cd_page_##1_seq }
+        \seq_sort:Nn \l_tmpa_seq
+          {
+            \fp_compare:nNnTF { \use:c { cd@panel@read@####1 } } >
+                               { \use:c { cd@panel@read@####2 } }
+              { \sort_return_swapped: } { \sort_return_same: }
+          }
+        \seq_map_inline:Nn \l_tmpa_seq { \cd@sc@panel {####1} }
+      }
+  }
+\cs_new_protected:Npn \cd@sc@characters #1
+  {
+    \clist_if_empty:cF { g__cd_chars_#1_clist }
+      {
+        \seq_set_from_clist:Nc \l_tmpb_seq { g__cd_chars_#1_clist }
+        \seq_set_map:NNn \l_tmpb_seq \l_tmpb_seq { \cd@show{character}{##1}{name} }
+        \cd@sc@sep \seq_use:Nn \l_tmpb_seq {,~}
+      }
+  }
+\cs_new:Npn \cd@sc@ifdesc #1 { \tl_if_empty:cF { g__cd_desc_#1_tl } }
+\cs_new:Npn \cd@sc@usetl #1 { \tl_use:c {#1} }
+\ExplSyntaxOff
+
+\newcommand\cd@sc@sep{\ \textperiodcentered\ }
+\newcommand\cd@sc@pageheading[1]{%
+  \par\bigskip
+  {\sffamily\large\bfseries
+   \ifcsname cd@spreadpage@#1\endcsname
+     Pages #1--\the\numexpr#1+1\relax\ (spread)%
+   \else Page #1\fi\par}\smallskip}
+\newcommand\cd@sc@panel[1]{%
+  \par\medskip\noindent
+  {\sffamily\bfseries\csname cd@panel@id@#1\endcsname}%
+  {\sffamily\small
+   \edef\cd@tmp{\csname cd@panel@shot@#1\endcsname}%
+   \ifx\cd@tmp\@empty\else\cd@sc@sep\cd@tmp\fi
+   \edef\cd@tmp{\csname cd@panel@angle@#1\endcsname}%
+   \ifx\cd@tmp\@empty\else\cd@sc@sep\cd@tmp\ angle\fi
+   \edef\cd@tmp{\csname cd@panel@loc@#1\endcsname}%
+   \ifx\cd@tmp\@empty\else\cd@sc@sep\cd@show{location}{\cd@tmp}{name}\fi
+   \edef\cd@tmp{\csname cd@panel@time@#1\endcsname}%
+   \ifx\cd@tmp\@empty\else\cd@sc@sep\cd@show{time}{\cd@tmp}{name}\fi
+   \cd@sc@characters{#1}}\par
+  \leftskip=6mm
+  \cd@sc@ifdesc{#1}{\textit{\cd@sc@usetl{g__cd_desc_#1_tl}}\par}%
+  \cd@sc@usetl{g__cd_script_#1_tl}%
+  \cd@sc@usetl{g__cd_notes_#1_tl}%
+  \par\leftskip=0pt}
+% one line per item
+\newcommand\cd@sc@line[2]{%
+  \par\noindent\hangindent=30mm\hangafter=1
+  \makebox[30mm][l]{\sffamily\small\bfseries #1}#2\par}
+\newcommand\cd@sc@caption[1]{\cd@sc@line{CAPTION}{#1}}
+\newcommand\cd@sc@balloon[3]{%
+  \begingroup
+  \cd@text@defaults \pgfkeys{/comicdesign/text/.cd,#3}%
+  \def\cd@t{speech}%
+  \cd@sc@line{\cd@ifblank{#1}{VOICE}{\MakeUppercase{\cd@show{character}{#1}{name}}}%
+    \ifx\cd@t@type\cd@t\else\ {\mdseries(\cd@t@type)}\fi
+    \ifcd@t@continue\ {\mdseries(cont.)}\fi}{#2}%
+  \endgroup}
+\newcommand\cd@sc@sfx[1]{\cd@sc@line{SFX}{#1}}
+\newcommand\cd@sc@sign{\cd@sc@line{SIGN}}
+\newcommand\cd@sc@element[1]{\cd@sc@line{ELEMENT}{\textit{#1}}}
+\newcommand\cd@sc@prop[1]{\cd@sc@line{PROP}{\cd@show{prop}{#1}{name}}}
+\newcommand\cd@sc@detail[2]{%
+  \cd@sc@line{DETAIL}{\cd@show{character}{#1}{name}: \textit{#2}}}
+\newcommand\cd@sc@note[1]{\cd@sc@line{NOTE}{\textit{#1}}}
+
+% \printscript[title]
+\NewDocumentCommand\printscript{O{Script}}{%
+  \clearpage
+  \pgfmathsetlengthmacro\cd@cm{\cd@bleed+20mm}%
+  \newgeometry{margin=\cd@cm}%
+  \begingroup
+  \raggedright
+  {\sffamily\LARGE\bfseries #1\par}\medskip
+  \cd@printscriptpages
   \par\endgroup
   \restoregeometry
 }
@@ -1409,6 +1685,7 @@
 %% The comicpage environment
 %% ------------------------------------------------------------------
 \NewDocumentEnvironment{comicpage}{O{}+b}{%
+  \global\cd@recordingtrue
   \cd@spreadfalse
   \stepcounter{comicpage}%
   \edef\cd@pagelabel{\thecomicpage}%
@@ -1424,6 +1701,7 @@
 %% The comicspread environment: two facing pages (left page even)
 %% ------------------------------------------------------------------
 \NewDocumentEnvironment{comicspread}{O{}+b}{%
+  \global\cd@recordingtrue
   \ifodd\value{comicpage}\else
     \ClassWarning{comicdesign}{A spread must start on a left (even) page;
       inserting a blank page}%
@@ -1440,6 +1718,7 @@
   \cd@physicalpage{0pt}%
     {Page \thecomicpage\ \textperiodcentered\ left (spread)}%
   \stepcounter{comicpage}%
+  \global\cd@recordingfalse
   \cd@physicalpage{-\cd@paperw}%
     {Page \thecomicpage\ \textperiodcentered\ right (spread)}%
 }{}

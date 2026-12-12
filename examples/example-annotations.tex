@@ -1,0 +1,44 @@
+\documentclass[draft, format=a4]{comicdesign}
+
+\comicsetup{grid=3x4, gutter=4mm, margin=12mm}
+
+\defcharacter{ald}{name=Aldric, short=AL}
+\defcharacter{mira}{name=Mira, short=MI}
+\deflocation{tavern}{name=Elfsong Tavern}
+\deftime{night}{name=Night, background=blue!8}
+
+\begin{document}
+
+\scene{tavern}{night}
+\begin{comicpage}[layout={2,1,2}, row heights={1,1.2,1}]
+
+  \begin{panel}[shot=long, angle=high]
+    \describe{The tavern is crowded and noisy. Aldric sits alone in a
+      corner, his back to the wall, watching the door.}
+    \character{ald}[at={0.25,0.75}, height=0.4, pose=seated, facing=right]
+  \end{panel}
+
+  \begin{panel}[shot=close-up]
+    \character{ald}[at={0.5,1}, height=0.9, framing=head, facing=right]
+    \note{Candlelight from below: hard shadows on the face.}
+  \end{panel}
+
+  \begin{panel}[shot=full, angle=low]
+    \describe{Mira bursts in from the right and runs to the table.}[pos=top]
+    \character{mira}[at={0.8,0.98}, height=0.75, pose=running, facing=left]
+    \character{ald}[at={0.25,0.98}, height=0.7, facing=right]
+    \motion{(0.95,0.7) -> (0.7,0.75) -> (0.4,0.7)}[bend=15, label=runs in]
+  \end{panel}
+
+  \begin{panel}[shot=detail]
+    \detail{ald}{hand on the hilt of the sword}
+  \end{panel}
+
+  \begin{panel}[angle=dutch, rotate=3]
+    \note{Tilted frame: the floor is shaking.}[at={0.3,0.3}]
+    \motion{(0.2,0.9) -> (0.8,0.9)}
+  \end{panel}
+
+\end{comicpage}
+
+\end{document}

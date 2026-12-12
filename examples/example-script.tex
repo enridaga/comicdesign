@@ -1,0 +1,55 @@
+\documentclass[draft, format=a4]{comicdesign}
+
+\comicsetup{grid=3x4, gutter=4mm, margin=12mm}
+
+\defcharacter{ald}{name=Aldric, short=AL}
+\defcharacter{mira}{name=Mira, short=MI}
+\defcharacter{tor}{name=Torvald the Grey, short=TO}   % never used
+\defprop{crown}{name=The Iron Crown, short=CR}
+\deflocation{tavern}{name=Elfsong Tavern,
+  description={Ground floor, bar on the left, fireplace at the back.}}
+\deflocation{docks}{name=The Docks}
+\deftime{night}{name=Night, background=blue!8}
+
+\begin{document}
+
+\scene{tavern}{night}
+\begin{comicpage}[layout={2,1}]
+  \begin{panel}[shot=long, angle=high]
+    \describe{The tavern is crowded. Aldric sits alone in a corner.}
+    \caption{Baldur's Gate. Three days later.}
+    \character{ald}[at={0.3,0.95}, height=0.5, pose=seated, facing=right]
+    \balloon{ald}{Where is she?}[at={0.65,0.4}]
+  \end{panel}
+  \begin{panel}[read=3, shot=close-up]
+    \character{mira}[at={0.5,1}, height=0.9, framing=bust, facing=left]
+    \balloon{mira}{He hasn't seen me yet.}[type=thought, at={0.3,0.25}]
+  \end{panel}
+  \begin{panel}[read=2]
+    \describe{Too much talking, on purpose: this panel exceeds the limit.}
+    \balloon{ald}{I have waited here for three long nights, drinking the
+      worst ale of the Sword Coast, listening to bards who cannot sing,
+      and you tell me now that you had company on the road?}[at={0.35,0.3}]
+    \balloon{mira}{Keep your voice down. They are listening.}[at={0.7,0.65}]
+    \prop{crown}[at={0.5,0.8}]
+    \note{Keep the crown visible but small.}
+  \end{panel}
+\end{comicpage}
+
+\scene{docks}{night}
+\begin{comicspread}[layout={2}]
+  \begin{panel}
+    \character{mira}[at={0.3,0.95}, height=0.6, pose=running, facing=right]
+    \sfx{Splash!}[at={0.7,0.6}]
+    \balloon{}{Stop, thief!}[type=off, tail=left, at={0.2,0.25}]
+  \end{panel}
+  \begin{panel}
+    \character{ghost}[at={0.5,0.95}, height=0.6]
+    \sign{NO FISHING}[at={0.5,0.3}]
+  \end{panel}
+\end{comicspread}
+
+\printcompendium
+\printscript
+
+\end{document}

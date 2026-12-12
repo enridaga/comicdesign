@@ -1,0 +1,609 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=25mm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{xcolor}
+\usepackage{fancyvrb}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+
+\graphicspath{{../examples/}}
+\fvset{fontsize=\small, frame=single, framesep=2mm, rulecolor=\color{black!30}}
+\newcommand\cs[1]{\texttt{\char`\\#1}}
+\newcommand\key[1]{\texttt{#1}}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\setlength\parindent{0pt}
+\setlength\parskip{0.5\baselineskip}
+\setlength\emergencystretch{3em}
+
+\title{\textsf{comicdesign}\\[1ex]
+  \large A \LaTeX{} class for laid-out comic treatments}
+\author{Enrico Daga}
+\date{Version 0.1 --- 12 December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+\textsf{comicdesign} is a \LaTeX{} class for writing the treatment of a comic
+directly as a laid-out page. Each page is described in a small declarative
+language: the grid, the panels with their position, shape and frame, the
+characters drawn as simple geometric figures, the props, the captions, the
+balloons and the sound effects. The same source produces a \emph{draft}, with
+grid, labels and notes for the artist, and a \emph{final} version with only
+what the reader will see. The class can also print a compendium of characters,
+props, locations and times, and a script derived from the pages.
+\end{abstract}
+
+\tableofcontents
+\clearpage
+
+%% ==================================================================
+\section{Introduction}
+
+Writing a comic script as plain text makes it difficult to see how the page
+will look. \textsf{comicdesign} takes another approach: the treatment is
+already a page. The writer decides how the page is divided, where each panel
+goes, who is in it and what they say, and sees the result immediately.
+
+The class is not a drawing tool. Figures are schematic: a circle for the head,
+lines for the limbs, a mark that identifies the character. They are placeholders
+for the artist, precise enough to discuss staging, framing and reading order.
+
+\subsection{Main concepts}
+
+\begin{description}[leftmargin=2em, style=nextline]
+\item[Page] A comic page (\emph{tavola}), written with the
+  \texttt{comicpage} environment. Two facing pages can be designed together
+  with \texttt{comicspread}.
+\item[Panel] A frame on the page (\emph{vignetta}), written with the
+  \texttt{panel} environment. Panels are placed automatically following a
+  layout, on the cells of a grid, or at free coordinates.
+\item[Registries] Characters, props, locations and times are defined once,
+  with a key, and then referred to by that key.
+\item[Draft and final] The class option \key{draft} (default) shows grid,
+  bleed, labels and notes; the option \key{final} shows only what the reader
+  will see.
+\end{description}
+
+\subsection{Coordinate systems}
+
+Positions are always written with $x$ to the right and $y$ downwards, from
+the top-left corner, as one reads a page.
+\begin{itemize}
+\item \textbf{On the page} (keys of \texttt{panel}): the origin is the
+  top-left corner of the trimmed page. In a spread, it is the top-left corner
+  of the left page, and the width is the width of the two pages.
+\item \textbf{Inside a panel} (keys of characters, balloons, etc.): the origin
+  is the top-left corner of the panel.
+\end{itemize}
+A plain number is a \emph{fraction} of the reference width or height
+(\verb|at={0.5,0.3}|); a value with a unit is a length (\verb|at={110mm,90mm}|).
+Both notations can be mixed.
+
+\subsection{Compiling}
+
+The class works with pdf\LaTeX{} and Lua\LaTeX{}. It requires a recent \TeX{}
+distribution (\LaTeX{} kernel 2020-10 or later) with Ti\emph{k}Z,
+\textsf{kvoptions}, \textsf{geometry}, \textsf{varwidth} and \textsf{contour}.
+Compile \textbf{twice} when the document uses \cs{printcompendium}, because
+the page references are written to the \texttt{.aux} file.
+
+To install the class, copy \texttt{comicdesign.cls} next to your document or
+into your local \texttt{texmf} tree.
+
+\subsection{A minimal example}
+
+\begin{Verbatim}
+\documentclass[draft, format=a4]{comicdesign}
+\defcharacter{ald}{name=Aldric, short=AL}
+
+\begin{document}
+\begin{comicpage}[layout={2,1}]
+  \begin{panel}
+    \caption{Baldur's Gate. Three days later.}
+    \character{ald}[at={0.4,0.95}, facing=right]
+    \balloon{ald}{Where is she?}[at={0.7,0.35}]
+  \end{panel}
+  \begin{panel}\end{panel}
+  \begin{panel}\end{panel}
+\end{comicpage}
+\end{document}
+\end{Verbatim}
+
+%% ==================================================================
+\section{Class options and global settings}
+
+\subsection{Class options}
+
+\begin{tabularx}{\linewidth}{@{}lL@{}}
+\toprule
+Option & Meaning \\
+\midrule
+\key{draft} & Default. Shows bleed, safe area, grid, labels and annotations. \\
+\key{final} & Only what the reader will see. \\
+\key{format=}\textit{name} & Trim size: \key{a4} (210$\times$297\,mm, default),
+  \key{us-comic} (6.625$\times$10.1875\,in), \key{bd} (240$\times$320\,mm,
+  Franco-Belgian album), \key{custom} (set \key{paper width} and
+  \key{paper height}). \\
+\key{caption=narration} & Keep the standard \LaTeX{} \cs{caption}; comic
+  captions are then written only with \cs{narration}. \\
+\bottomrule
+\end{tabularx}
+
+\subsection{\texttt{\char`\\comicsetup}}
+
+Global settings are given with \verb|\comicsetup{key=value, ...}|, usually in
+the preamble. The page-level keys (grid, layout, margins, \key{max words}) can
+also be given to a single \texttt{comicpage} or \texttt{comicspread}.
+
+\begin{tabularx}{\linewidth}{@{}llL@{}}
+\toprule
+Key & Default & Meaning \\
+\midrule
+\key{paper width}, \key{paper height} & from \key{format} & Trim size. \\
+\key{bleed} & 3mm & Bleed on each side. The PDF page is trim + bleed. \\
+\key{margin} & 12mm & Sets the four margins of the safe area. \\
+\key{margin top}, \key{bottom} & 12mm & \\
+\key{margin inner}, \key{outer} & 12mm & Inner and outer margins swap
+  between left and right pages. \\
+\key{grid} & 3x4 & Reference grid: columns \texttt{x} rows. \\
+\key{gutter} & 4mm & Space between panels and between grid cells. \\
+\key{layout} & \{2,2,2\} & Default automatic layout: panels per row. \\
+\key{row heights} & (equal) & Relative heights of the layout rows, e.g.\
+  \verb|{1,1.5,1}|. \\
+\key{lettering} & caps & \key{caps}: balloons and captions in upper case;
+  \key{normal}: as written. \\
+\key{lettering size} & 8.5pt & Size of balloons and captions. \\
+\key{lettering font} & --- & OpenType font (Lua\LaTeX{} with
+  \textsf{fontspec}). \\
+\key{sfx font} & --- & OpenType font for sound effects. \\
+\key{caption color} & yellow!15 & Background of captions. \\
+\key{max words} & 35 & Words per panel before a warning. \\
+\bottomrule
+\end{tabularx}
+
+\paragraph{Fonts.} With pdf\LaTeX{} the class uses Latin Modern Sans. With
+Lua\LaTeX{}, load \textsf{fontspec} in the preamble to use an OpenType font:
+\begin{Verbatim}
+\usepackage{fontspec}
+\comicsetup{lettering font={Comic Neue}, sfx font={Bangers}}
+\end{Verbatim}
+
+%% ==================================================================
+\section{Pages and spreads}
+
+\begin{Verbatim}
+\begin{comicpage}[grid=2x3, layout={1,2,2}, margin inner=20mm]
+  ...
+\end{comicpage}
+\end{Verbatim}
+
+Each \texttt{comicpage} is one page of the PDF. Pages are numbered
+automatically; the first page is a right-hand page, so odd pages are right
+and even pages are left. This decides on which side the inner margin is.
+
+In draft mode the page shows the bleed area (grey), the trim line, the safe
+area (dashed, blue), the grid cells with their coordinates, and a label such
+as ``Page 1 $\cdot$ right''.
+
+\begin{figure}[h]
+\centering
+\includegraphics[page=1,width=0.3\linewidth]{example-basic.pdf}\hfil
+\includegraphics[page=2,width=0.3\linewidth]{example-basic.pdf}
+\caption{\texttt{example-basic.tex}: the default grid (3\,$\times$\,4) on a
+right page, and a redefined grid (2\,$\times$\,3) on a left page with a wider
+inner margin.}
+\end{figure}
+
+\paragraph{Spreads.} The \texttt{comicspread} environment designs two facing
+pages as one canvas, so that panels can cross the fold. It produces two PDF
+pages. A spread must start on a left (even) page; if necessary, the class
+inserts a blank page and issues a warning. In a spread the inner margins are
+ignored and, in draft, the fold is drawn as a dashed line.
+
+%% ==================================================================
+\section{Panels}
+
+\begin{Verbatim}
+\begin{panel}[cells={1-2,3}, frame=thick, shot=close-up]
+  ... contents ...
+\end{panel}
+\end{Verbatim}
+
+\subsection{Position}
+
+The position of a panel is decided in this order:
+\begin{enumerate}
+\item \key{at=\{x,y\}} and \key{size=\{w,h\}}: free placement on the page
+  (default size 0.3,0.2).
+\item \key{cells=\{c,r\}}: cells of the grid; ranges are allowed,
+  e.g.\ \verb|cells={1-2,3}| covers columns 1--2 of row 3.
+\item Otherwise the panel takes the next slot of the \key{layout}.
+\end{enumerate}
+
+\subsection{Panel keys}
+
+\begin{tabularx}{\linewidth}{@{}llL@{}}
+\toprule
+Key & Default & Meaning \\
+\midrule
+\key{id} & p\textit{page}.\textit{n} & Identifier, shown in draft. \\
+\key{at}, \key{size} & --- & Free position and size (page coordinates). \\
+\key{cells} & --- & Grid cells. \\
+\key{shape} & rectangle & \key{rectangle}, \key{circle} (an ellipse in the
+  box), \key{polygon}. \\
+\key{points} & --- & Polygon vertices, fractions of the box:
+  \verb|{(0,0),(1,0),(1,1),(0,0.8)}|. \\
+\key{move nw}, \key{ne}, \key{sw}, \key{se} & 0,0 & Move one corner, to make
+  slanted dividers and trapezoids: \verb|move se={-8mm,0}|. \\
+\key{rotate} & 0 & Rotate the whole panel (degrees). \\
+\key{frame} & normal & \key{normal}, \key{thin}, \key{thick},
+  \key{rounded}, \key{flashback} (dashed), \key{none}, or a user style. \\
+\key{float} & --- & Floating panel, drawn above the others. \\
+\key{fullpage} & --- & The panel covers the whole page, bleed included. \\
+\key{bleed} & --- & Sides that go to the paper edge: \key{left},
+  \key{right}, \key{top}, \key{bottom} or \key{all}. \\
+\key{transparent} & --- & No background: the page behind is visible. \\
+\key{background} & --- & Background colour (overrides the time of day). \\
+\key{z} & 0 (1 for floats) & Stacking order: higher is above. \\
+\key{read} & order written & Reading order within the page. \\
+\key{location}, \key{time} & from \cs{scene} & Override the current scene. \\
+\key{shot}, \key{angle} & --- & Framing of the panel (section~\ref{sec:shot}). \\
+\bottomrule
+\end{tabularx}
+
+Panels are drawn at the end of the page, sorted by \key{z}; panels with the
+same \key{z} are drawn in the order they are written. Inside a panel, the
+coordinates \texttt{(panel-sw)} and \texttt{(panel-ne)} are available for
+plain Ti\emph{k}Z drawing.
+
+\paragraph{Frame styles.} New styles are defined with
+\verb|\defframestyle{name}{TikZ options}|, for example
+\verb|\defframestyle{dream}{draw=black!60, dash pattern=on 1pt off 2pt}|.
+
+\begin{figure}[h]
+\centering
+\includegraphics[page=1,width=0.28\linewidth]{example-panels.pdf}\hfil
+\includegraphics[page=2,width=0.28\linewidth]{example-panels.pdf}\hfil
+\includegraphics[page=3,width=0.28\linewidth]{example-panels.pdf}\\[2mm]
+\includegraphics[page=4,width=0.28\linewidth]{example-panels.pdf}%
+\includegraphics[page=5,width=0.28\linewidth]{example-panels.pdf}
+\caption{\texttt{example-panels.tex}: automatic layout with slanted dividers,
+frame styles and a rotated floating panel; grid cells, circle, polygon and
+bleed; a full-page panel with an inset; a spread with a panel across the
+fold.}
+\end{figure}
+
+%% ==================================================================
+\section{Registries and scenes}
+
+\subsection{Registries}
+
+\begin{Verbatim}
+\defcharacter{ald}{name=Aldric, short=AL, color=blue, mark=circle}
+\defprop{crown}{name=The Iron Crown, short=CR}
+\deflocation{tavern}{name=Elfsong Tavern,
+  description={Ground floor, bar on the left, fireplace at the back.}}
+\deftime{night}{name=Night, description={Rain, candlelight.},
+  background=blue!12}
+\end{Verbatim}
+
+The first argument is the \emph{key} used in the rest of the document.
+
+\begin{tabularx}{\linewidth}{@{}llL@{}}
+\toprule
+Key & Used by & Meaning \\
+\midrule
+\key{name} & all & Full name (default: the key). \\
+\key{short} & characters, props & Abbreviation shown on the sketch
+  (default: the key). \\
+\key{color} & characters, props & Colour of the figure (default: from a
+  palette). \\
+\key{mark} & characters, props & \key{circle}, \key{square},
+  \key{triangle}, \key{diamond}, \key{star}, \key{cross}
+  (default: in turn). \\
+\key{description} & all & Text for the compendium. \\
+\key{background} & times & Background colour of the panels of that time. \\
+\bottomrule
+\end{tabularx}
+
+Characters and props share the palette and the sequence of marks, so that two
+entries never look the same. A key used but not defined produces a warning,
+and \textcolor{red}{\texttt{?key?}} appears in its place, in draft and in
+final.
+
+\subsection{Scenes}
+
+\verb|\scene{tavern}{night}| sets the current location and time. It stays
+valid until the next \cs{scene}, also across pages. Each panel inherits it;
+a single panel can override it with \key{location=} or \key{time=}. Either
+argument can be empty. In draft, the line ``Location $\cdot$ Time'' appears
+in the panel label only when the scene changes.
+
+The background of a panel is, in order: its \key{background} key, the
+background of its time, white. \key{transparent} overrides all of them.
+
+\begin{figure}[h]
+\centering
+\includegraphics[page=1,width=0.3\linewidth]{example-registries.pdf}\hfil
+\includegraphics[page=2,width=0.3\linewidth]{example-registries.pdf}
+\caption{\texttt{example-registries.tex}: scenes and backgrounds by time of
+day; an undefined location is shown as \texttt{?sewers?}.}
+\end{figure}
+
+%% ==================================================================
+\section{Panel contents}
+
+The commands of this section are used inside a \texttt{panel}. Their
+coordinates are panel coordinates. Every item accepts the key
+\key{breakout}: the item is not clipped by the panel and is drawn above the
+frame.
+
+\subsection{Characters}
+
+\begin{Verbatim}
+\character{ald}[at={0.3,0.9}, height=0.7, pose=seated, facing=right]
+\end{Verbatim}
+
+\begin{tabularx}{\linewidth}{@{}llL@{}}
+\toprule
+Key & Default & Meaning \\
+\midrule
+\key{at} & 0.5,0.95 & Base of the figure: the feet, or the cut line for
+  partial framings. \\
+\key{height} & 0.6 & With \key{framing=full}: height of the standing figure,
+  so that seated or lying figures keep the same scale. With the other
+  framings: height of the visible part. \\
+\key{framing} & full & \key{full} (whole figure), \key{american} (from the
+  knees up), \key{bust} (chest and head), \key{head}. \\
+\key{pose} & standing & \key{standing}, \key{walking}, \key{running},
+  \key{seated}, \key{crouching}, \key{lying}, \key{leaping}. An unknown pose
+  is drawn standing and its name is written in draft. \\
+\key{facing} & front & \key{front} (eyes), \key{back} (dark head),
+  \key{left}, \key{right} (a nose on the head). \\
+\bottomrule
+\end{tabularx}
+
+The figure is drawn in the colour of the character, with its mark on the
+chest. In draft, the abbreviation and the pose appear above the head.
+
+\subsection{Props, details and elements}
+
+\begin{Verbatim}
+\prop{crown}[at={0.6,0.5}, size=0.12]
+\detail{ald}{hands, gripping the crown}[size={0.6,0.4}]
+\element{Fireplace}[at={0.8,0.4}, size={0.25,0.6}]
+\end{Verbatim}
+
+\begin{description}[leftmargin=2em, style=nextline]
+\item[\cs{prop}] The mark of the prop; \key{size} is a fraction of the panel
+  height (or a length).
+\item[\cs{detail}] A detail of a character's body, as a rounded box in the
+  character's colour: hands, eyes, boots.
+\item[\cs{element}] A dashed box with a text, for parts of the scene that do
+  not need a registry entry.
+\end{description}
+For all three, \key{at} is the centre.
+
+\begin{figure}[h]
+\centering
+\includegraphics[page=1,width=0.35\linewidth]{example-figures.pdf}\hfil
+\includegraphics[page=2,width=0.35\linewidth]{example-figures.pdf}
+\caption{\texttt{example-figures.tex}: the poses; framings, elements, a prop,
+details and a figure breaking out of its panel.}
+\end{figure}
+
+%% ==================================================================
+\section{Text}
+
+Captions, balloons and sound effects are drawn above the panel, not clipped,
+in the order they are written, which is also their reading order. In draft,
+each carries the abbreviation of the speaker and its number in the reading
+order.
+
+\subsection{Captions}
+
+\begin{Verbatim}
+\caption{Baldur's Gate. Three days later.}
+\caption{Meanwhile, at the door...}[pos=top-left, straddle]
+\end{Verbatim}
+
+Keys: \key{pos} (\key{top-left} default, \key{top}, \key{top-right},
+\key{bottom-left}, \key{bottom}, \key{bottom-right}), \key{at} (free centre),
+\key{width} (0.45 of the panel), \key{straddle} (across the top or bottom
+edge of the panel), \key{rotate}. The command \cs{narration} is a synonym;
+see the class option \key{caption=narration}.
+
+\subsection{Balloons}
+
+\begin{Verbatim}
+\balloon{ald}{Where is she?}[at={0.6,0.3}]
+\balloon{mira}{He hasn't seen me yet.}[type=thought]
+\balloon{}{Open up! City Watch!}[type=off, tail=right]
+\end{Verbatim}
+
+The first argument is the speaker. If the character is drawn in the same
+panel, the tail points to its head. It can be empty, for voices without a
+speaker.
+
+\begin{tabularx}{\linewidth}{@{}llL@{}}
+\toprule
+Key & Default & Meaning \\
+\midrule
+\key{type} & speech & \key{speech}, \key{thought} (cloud with bubbles),
+  \key{whisper} (dashed), \key{shout} (starburst), \key{off} (off-panel
+  voice), \key{radio} (zig-zag tail). \\
+\key{at} & automatic & Centre of the balloon. Without it, balloons are placed
+  along the top of the panel, left to right, in the order written. \\
+\key{tail} & auto & \key{auto}, \key{none}, \key{left}, \key{right},
+  \key{top}, \key{bottom}, or a point \verb|{x,y}|. \\
+\key{width} & 0.42 & Maximum width, fraction of the panel. \\
+\key{continue} & --- & Connects the balloon to the previous one. \\
+\bottomrule
+\end{tabularx}
+
+\subsection{Sound effects and signs}
+
+\begin{Verbatim}
+\sfx{Crash!}[at={0.5,0.85}, rotate=-8, size=30pt, color=red]
+\sign{THE ELFSONG}[at={0.5,0.3}, rotate=3, size=12pt]
+\end{Verbatim}
+
+\cs{sfx} draws large outlined letters above the panel. \cs{sign} writes text
+that belongs to the scene (signs, letters, writings on walls): it is clipped
+by the panel and, in draft, is marked with a dotted box.
+
+\begin{figure}[h]
+\centering
+\includegraphics[page=1,width=0.42\linewidth]{example-text.pdf}
+\caption{\texttt{example-text.tex}: caption, speech, thought and whisper
+balloons, automatic placement, a continued balloon, a shout, a sound effect,
+an off-panel voice, a sign, a straddling caption and a radio voice.}
+\end{figure}
+
+%% ==================================================================
+\section{Draft annotations}
+\label{sec:shot}
+
+The following appear only in draft.
+
+\begin{description}[leftmargin=2em, style=nextline]
+\item[\cs{describe}\{text\}{[pos=bottom|top]}] Description of the panel for
+  the artist, in a box at the bottom (or top) of the panel.
+\item[\cs{note}\{text\}{[at=\{x,y\}]}] A sticky note; by default in the
+  top-right corner.
+\item[\cs{motion}\{(x1,y1) -> (x2,y2) -> ...\}{[bend=..., label=...]}] An
+  arrow for a movement or a trajectory.
+\end{description}
+
+\subsection{Shot and angle}
+
+The panel keys \key{shot} and \key{angle} describe the framing of the panel;
+in draft they appear in its label. \key{shot} is about the whole panel;
+\key{framing} is about one character.
+
+\begin{tabularx}{\linewidth}{@{}lL@{}}
+\toprule
+\key{shot} & What is visible \\
+\midrule
+\key{extreme-long} & A wide landscape or setting; figures tiny or absent. \\
+\key{long} & The whole setting, with recognisable but small figures. \\
+\key{full} & A figure from head to feet, with some setting around. \\
+\key{american} & From the knees up. \\
+\key{medium} & From the waist up; the usual shot for dialogue. \\
+\key{close-up} & Head and shoulders; expressions are readable. \\
+\key{extreme-close-up} & Only the face, or part of it. \\
+\key{detail} & An object or a part of the body, isolated. \\
+\midrule
+\key{angle} & Point of view \\
+\midrule
+\key{eye} & At eye level; neutral. \\
+\key{high} & From above; the subject looks smaller or vulnerable. \\
+\key{low} & From below; the subject looks imposing or threatening. \\
+\key{bird} & Vertically from above, as a plan. \\
+\key{worm} & From the ground, looking up; exaggerated. \\
+\key{dutch} & Tilted camera; suggests unease or tension. \\
+\bottomrule
+\end{tabularx}
+
+Values outside these lists are accepted and written as they are.
+
+\begin{figure}[h]
+\centering
+\includegraphics[page=1,width=0.42\linewidth]{example-annotations.pdf}
+\caption{\texttt{example-annotations.tex}: descriptions, notes, motion
+arrows, shot and angle in the labels.}
+\end{figure}
+
+%% ==================================================================
+\section{Checks, compendium and script}
+
+\subsection{Checks}
+
+The class writes warnings in the log and continues compiling:
+\begin{itemize}
+\item undefined keys (with a summary at the end of the run);
+\item panels with more than \key{max words} words in balloons and captions;
+  in draft, the panel label becomes red, e.g.\ ``! 41 words'';
+\item two panels with the same \key{id}, or two panels of the same page with
+  the same \key{read};
+\item registry entries never used.
+\end{itemize}
+
+\subsection{Compendium}
+
+\verb|\printcompendium[title]| prints the reference pages for the artist:
+characters and props with mark, name, key and abbreviation; locations and
+times with descriptions and background colours. Each entry lists the pages
+where it appears; entries never used are grey. The compendium can be placed
+anywhere in the document; compile twice.
+
+\subsection{Script}
+
+\verb|\printscript[title]| prints the script derived from the pages: for each
+page, the panels in reading order, with shot, angle, location, time and
+characters, the description, and then captions, lines, sound effects, signs,
+props, details and notes. It must be placed \emph{after} the comic pages.
+
+Both commands produce their pages whenever they are used, in draft and in
+final.
+
+\begin{figure}[h]
+\centering
+\includegraphics[page=4,width=0.35\linewidth]{example-script.pdf}\hfil
+\includegraphics[page=5,width=0.35\linewidth]{example-script.pdf}
+\caption{\texttt{example-script.tex}: compendium and script.}
+\end{figure}
+
+%% ==================================================================
+\section{Customisation}
+
+\begin{itemize}
+\item Frame styles: \cs{defframestyle}.
+\item Global settings: \cs{comicsetup}.
+\item Colours of the draft and of the annotations are defined with
+  \cs{colorlet} and can be redefined after \verb|\makeatletter|:
+  \texttt{cd@bleedcolor}, \texttt{cd@trimcolor}, \texttt{cd@safecolor},
+  \texttt{cd@gridcolor}, \texttt{cd@labelcolor}, \texttt{cd@notecolor},
+  \texttt{cd@motioncolor}. For example:
+\begin{Verbatim}
+\makeatletter \colorlet{cd@notecolor}{green!20} \makeatother
+\end{Verbatim}
+\item Raw Ti\emph{k}Z code can be written inside a panel, using the
+  coordinates \texttt{(panel-sw)} and \texttt{(panel-ne)}.
+\end{itemize}
+
+%% ==================================================================
+\section{Known limitations and to do}
+
+\subsection{Known limitations}
+\begin{itemize}
+\item The automatic placement of balloons does not avoid characters or other
+  balloons' tails; use \key{at} for a precise result.
+\item On sides that bleed, the frame of the panel is still drawn (in the bleed
+  area, so it is trimmed in print).
+\item \cs{printscript} must follow the comic pages.
+\item Pages of a spread are indexed with the number of the left page.
+\end{itemize}
+
+\subsection{To do}
+\begin{itemize}
+\item Export of the panels (page, identifier, reading order, position, size,
+  shape) to a JSON file, for panel-by-panel digital editions.
+\item Option to hide the grid in draft.
+\item Option to omit the frame on bleeding sides.
+\item Reference images for characters.
+\item Packaging for CTAN (\texttt{.dtx}/\texttt{.ins}).
+\end{itemize}
+
+\section*{Licence}
+\textsf{comicdesign} is released under the \LaTeX{} Project Public License,
+version 1.3c.
+
+\end{document}

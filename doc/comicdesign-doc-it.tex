@@ -1,0 +1,639 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[italian]{babel}
+\usepackage[margin=25mm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{xcolor}
+\usepackage{fancyvrb}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+
+\graphicspath{{../examples/}}
+\fvset{fontsize=\small, frame=single, framesep=2mm, rulecolor=\color{black!30}}
+\newcommand\cs[1]{\texttt{\char`\\#1}}
+\newcommand\key[1]{\texttt{#1}}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\setlength\parindent{0pt}
+\setlength\parskip{0.5\baselineskip}
+\setlength\emergencystretch{3em}
+
+\title{\textsf{comicdesign}\\[1ex]
+  \large Una classe \LaTeX{} per il trattamento impaginato di un fumetto}
+\author{Enrico Daga}
+\date{Versione 0.1 --- 12 dicembre 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+\textsf{comicdesign} è una classe \LaTeX{} per scrivere il trattamento di un
+fumetto direttamente come tavola impaginata. Ogni tavola si descrive con un
+piccolo linguaggio dichiarativo: la griglia, le vignette con posizione, forma
+e frame, i personaggi disegnati come semplici sagome geometriche, i prop, le
+didascalie, i balloon e le onomatopee. Lo stesso sorgente produce una
+\emph{bozza}, con griglia, etichette e note per il disegnatore, e una versione
+\emph{finale} con solo ciò che vedrà il lettore. La classe può anche stampare
+un compendio di personaggi, prop, luoghi e momenti, e una sceneggiatura
+ricavata dalle tavole.
+\end{abstract}
+
+\tableofcontents
+\clearpage
+
+%% ==================================================================
+\section{Introduzione}
+
+Scrivere la sceneggiatura di un fumetto come testo semplice rende difficile
+immaginare come verrà la tavola. \textsf{comicdesign} segue un'altra strada:
+il trattamento è già una tavola. Chi scrive decide come si divide la pagina,
+dove va ogni vignetta, chi c'è dentro e che cosa dice, e vede subito il
+risultato.
+
+La classe non è uno strumento di disegno. Le figure sono schematiche: un
+cerchio per la testa, linee per gli arti, un segno che identifica il
+personaggio. Sono segnaposto per il disegnatore, abbastanza precisi per
+discutere messa in scena, inquadratura e ordine di lettura.
+
+\subsection{Concetti principali}
+
+\begin{description}[leftmargin=2em, style=nextline]
+\item[Tavola] Una pagina del fumetto, scritta con l'ambiente
+  \texttt{comicpage}. Due pagine affiancate si possono progettare insieme con
+  \texttt{comicspread}.
+\item[Vignetta] Un riquadro della tavola, scritto con l'ambiente
+  \texttt{panel}. Le vignette si dispongono automaticamente secondo un layout,
+  sulle celle di una griglia, oppure in coordinate libere.
+\item[Registri] Personaggi, prop, luoghi e momenti si definiscono una volta
+  sola, con una chiave, e poi si richiamano con quella chiave.
+\item[Bozza e versione finale] L'opzione di classe \key{draft} (default)
+  mostra griglia, abbondanza, etichette e note; l'opzione \key{final} mostra
+  solo ciò che vedrà il lettore.
+\end{description}
+
+\subsection{Sistemi di coordinate}
+
+Le posizioni si scrivono sempre con $x$ verso destra e $y$ verso il basso, a
+partire dall'angolo in alto a sinistra, come si legge una tavola.
+\begin{itemize}
+\item \textbf{Sulla tavola} (chiavi di \texttt{panel}): l'origine è l'angolo
+  in alto a sinistra della pagina rifilata. In una doppia pagina è l'angolo in
+  alto a sinistra della pagina di sinistra, e la larghezza è quella delle due
+  pagine.
+\item \textbf{Dentro una vignetta} (chiavi di personaggi, balloon, ecc.):
+  l'origine è l'angolo in alto a sinistra della vignetta.
+\end{itemize}
+Un numero senza unità è una \emph{frazione} della larghezza o dell'altezza di
+riferimento (\verb|at={0.5,0.3}|); un valore con unità è una misura
+(\verb|at={110mm,90mm}|). Le due notazioni si possono mescolare.
+
+\subsection{Compilazione}
+
+La classe funziona con pdf\LaTeX{} e Lua\LaTeX{}. Richiede una distribuzione
+\TeX{} recente (nucleo \LaTeX{} 2020-10 o successivo) con Ti\emph{k}Z,
+\textsf{kvoptions}, \textsf{geometry}, \textsf{varwidth} e \textsf{contour}.
+Quando il documento usa \cs{printcompendium} va compilato \textbf{due volte},
+perché i riferimenti alle pagine passano dal file \texttt{.aux}.
+
+Per installare la classe basta copiare \texttt{comicdesign.cls} accanto al
+documento oppure nel proprio albero \texttt{texmf} locale.
+
+\subsection{Un esempio minimo}
+
+\begin{Verbatim}
+\documentclass[draft, format=a4]{comicdesign}
+\defcharacter{ald}{name=Aldric, short=AL}
+
+\begin{document}
+\begin{comicpage}[layout={2,1}]
+  \begin{panel}
+    \caption{Baldur's Gate. Three days later.}
+    \character{ald}[at={0.4,0.95}, facing=right]
+    \balloon{ald}{Where is she?}[at={0.7,0.35}]
+  \end{panel}
+  \begin{panel}\end{panel}
+  \begin{panel}\end{panel}
+\end{comicpage}
+\end{document}
+\end{Verbatim}
+
+%% ==================================================================
+\section{Opzioni della classe e impostazioni globali}
+
+\subsection{Opzioni della classe}
+
+\begin{tabularx}{\linewidth}{@{}lL@{}}
+\toprule
+Opzione & Significato \\
+\midrule
+\key{draft} & Default. Mostra abbondanza, area di sicurezza, griglia,
+  etichette e annotazioni. \\
+\key{final} & Solo ciò che vedrà il lettore. \\
+\key{format=}\textit{nome} & Formato rifilato: \key{a4} (210$\times$297\,mm,
+  default), \key{us-comic} (6,625$\times$10,1875\,in), \key{bd}
+  (240$\times$320\,mm, albo franco-belga), \key{custom} (impostare
+  \key{paper width} e \key{paper height}). \\
+\key{caption=narration} & Lascia intatto \cs{caption} di \LaTeX{}; le
+  didascalie del fumetto si scrivono allora solo con \cs{narration}. \\
+\bottomrule
+\end{tabularx}
+
+\subsection{\texttt{\char`\\comicsetup}}
+
+Le impostazioni globali si danno con \verb|\comicsetup{chiave=valore, ...}|,
+di solito nel preambolo. Le chiavi che riguardano la tavola (griglia, layout,
+margini, \key{max words}) si possono dare anche a una singola
+\texttt{comicpage} o \texttt{comicspread}.
+
+\begin{tabularx}{\linewidth}{@{}llL@{}}
+\toprule
+Chiave & Default & Significato \\
+\midrule
+\key{paper width}, \key{paper height} & da \key{format} & Formato rifilato. \\
+\key{bleed} & 3mm & Abbondanza su ogni lato. La pagina del PDF è
+  rifilo + abbondanza. \\
+\key{margin} & 12mm & Imposta i quattro margini dell'area di sicurezza. \\
+\key{margin top}, \key{bottom} & 12mm & \\
+\key{margin inner}, \key{outer} & 12mm & Margine interno ed esterno: si
+  scambiano tra pagine di sinistra e di destra. \\
+\key{grid} & 3x4 & Griglia di riferimento: colonne \texttt{x} righe. \\
+\key{gutter} & 4mm & Spazio tra le vignette e tra le celle della griglia. \\
+\key{layout} & \{2,2,2\} & Layout automatico di default: vignette per fila. \\
+\key{row heights} & (uguali) & Altezze relative delle file del layout,
+  per esempio \verb|{1,1.5,1}|. \\
+\key{lettering} & caps & \key{caps}: balloon e didascalie in maiuscolo;
+  \key{normal}: come scritti. \\
+\key{lettering size} & 8.5pt & Corpo di balloon e didascalie. \\
+\key{lettering font} & --- & Font OpenType (Lua\LaTeX{} con
+  \textsf{fontspec}). \\
+\key{sfx font} & --- & Font OpenType per le onomatopee. \\
+\key{caption color} & yellow!15 & Sfondo delle didascalie. \\
+\key{max words} & 35 & Parole per vignetta oltre le quali compare un
+  avviso. \\
+\bottomrule
+\end{tabularx}
+
+\paragraph{Font.} Con pdf\LaTeX{} la classe usa Latin Modern Sans. Con
+Lua\LaTeX{}, per usare un font OpenType si carica \textsf{fontspec} nel
+preambolo:
+\begin{Verbatim}
+\usepackage{fontspec}
+\comicsetup{lettering font={Comic Neue}, sfx font={Bangers}}
+\end{Verbatim}
+
+%% ==================================================================
+\section{Tavole e doppie pagine}
+
+\begin{Verbatim}
+\begin{comicpage}[grid=2x3, layout={1,2,2}, margin inner=20mm]
+  ...
+\end{comicpage}
+\end{Verbatim}
+
+Ogni \texttt{comicpage} corrisponde a una pagina del PDF. Le tavole sono
+numerate automaticamente; la prima è una pagina di destra, quindi le dispari
+sono a destra e le pari a sinistra. Da questo dipende il lato del margine
+interno.
+
+In bozza la tavola mostra l'area di abbondanza (grigia), la linea di rifilo,
+l'area di sicurezza (tratteggiata, blu), le celle della griglia con le loro
+coordinate, e un'etichetta come ``Page 1 $\cdot$ right''.
+
+\begin{figure}[h]
+\centering
+\includegraphics[page=1,width=0.3\linewidth]{example-basic.pdf}\hfil
+\includegraphics[page=2,width=0.3\linewidth]{example-basic.pdf}
+\caption{\texttt{example-basic.tex}: la griglia di default (3\,$\times$\,4)
+su una pagina di destra, e una griglia ridefinita (2\,$\times$\,3) su una
+pagina di sinistra con margine interno più ampio.}
+\end{figure}
+
+\paragraph{Doppie pagine.} L'ambiente \texttt{comicspread} progetta due
+pagine affiancate come un'unica superficie, così le vignette possono
+attraversare la piega. Produce due pagine del PDF. Una doppia pagina deve
+iniziare su una pagina di sinistra (pari); se serve, la classe inserisce una
+pagina bianca e dà un avviso. Nella doppia pagina i margini interni vengono
+ignorati e, in bozza, la piega è indicata da una linea tratteggiata.
+
+%% ==================================================================
+\section{Vignette}
+
+\begin{Verbatim}
+\begin{panel}[cells={1-2,3}, frame=thick, shot=close-up]
+  ... contenuto ...
+\end{panel}
+\end{Verbatim}
+
+\subsection{Posizione}
+
+La posizione di una vignetta si decide in quest'ordine:
+\begin{enumerate}
+\item \key{at=\{x,y\}} e \key{size=\{w,h\}}: posizionamento libero sulla
+  tavola (dimensione di default 0.3,0.2).
+\item \key{cells=\{c,r\}}: celle della griglia; sono ammessi intervalli,
+  per esempio \verb|cells={1-2,3}| occupa le colonne 1--2 della riga 3.
+\item Altrimenti la vignetta prende il posto successivo del \key{layout}.
+\end{enumerate}
+
+\subsection{Chiavi della vignetta}
+
+\begin{tabularx}{\linewidth}{@{}llL@{}}
+\toprule
+Chiave & Default & Significato \\
+\midrule
+\key{id} & p\textit{tavola}.\textit{n} & Identificativo, mostrato in bozza. \\
+\key{at}, \key{size} & --- & Posizione e dimensione libere (coordinate della
+  tavola). \\
+\key{cells} & --- & Celle della griglia. \\
+\key{shape} & rectangle & \key{rectangle}, \key{circle} (un'ellisse nel
+  riquadro), \key{polygon}. \\
+\key{points} & --- & Vertici del poligono, in frazioni del riquadro:
+  \verb|{(0,0),(1,0),(1,1),(0,0.8)}|. \\
+\key{move nw}, \key{ne}, \key{sw}, \key{se} & 0,0 & Sposta un angolo, per
+  divisori obliqui e trapezi: \verb|move se={-8mm,0}|. \\
+\key{rotate} & 0 & Ruota l'intera vignetta (gradi). \\
+\key{frame} & normal & \key{normal}, \key{thin}, \key{thick},
+  \key{rounded}, \key{flashback} (tratteggiato), \key{none}, oppure uno stile
+  definito dall'utente. \\
+\key{float} & --- & Vignetta flottante, disegnata sopra le altre. \\
+\key{fullpage} & --- & La vignetta occupa l'intera pagina, abbondanza
+  compresa. \\
+\key{bleed} & --- & Lati che arrivano al bordo della carta (al vivo):
+  \key{left}, \key{right}, \key{top}, \key{bottom} oppure \key{all}. \\
+\key{transparent} & --- & Nessuno sfondo: si vede la pagina dietro. \\
+\key{background} & --- & Colore di sfondo (ha la precedenza su quello del
+  momento). \\
+\key{z} & 0 (1 per i float) & Ordine di sovrapposizione: più alto sta
+  sopra. \\
+\key{read} & ordine di scrittura & Ordine di lettura nella tavola. \\
+\key{location}, \key{time} & da \cs{scene} & Cambiano la scena corrente. \\
+\key{shot}, \key{angle} & --- & Inquadratura della vignetta
+  (sezione~\ref{sec:shot}). \\
+\bottomrule
+\end{tabularx}
+
+Le vignette vengono disegnate alla fine della tavola, ordinate per \key{z};
+quelle con lo stesso \key{z} nell'ordine in cui sono scritte. Dentro una
+vignetta sono disponibili le coordinate \texttt{(panel-sw)} e
+\texttt{(panel-ne)} per disegnare con Ti\emph{k}Z.
+
+\paragraph{Stili di frame.} Nuovi stili si definiscono con
+\verb|\defframestyle{nome}{opzioni TikZ}|, per esempio
+\verb|\defframestyle{dream}{draw=black!60, dash pattern=on 1pt off 2pt}|.
+
+\begin{figure}[h]
+\centering
+\includegraphics[page=1,width=0.28\linewidth]{example-panels.pdf}\hfil
+\includegraphics[page=2,width=0.28\linewidth]{example-panels.pdf}\hfil
+\includegraphics[page=3,width=0.28\linewidth]{example-panels.pdf}\\[2mm]
+\includegraphics[page=4,width=0.28\linewidth]{example-panels.pdf}%
+\includegraphics[page=5,width=0.28\linewidth]{example-panels.pdf}
+\caption{\texttt{example-panels.tex}: layout automatico con divisori obliqui,
+stili di frame e una vignetta flottante ruotata; celle della griglia, cerchio,
+poligono e vignetta al vivo; una vignetta a tutta pagina con un riquadro;
+una doppia pagina con una vignetta a cavallo della piega.}
+\end{figure}
+
+%% ==================================================================
+\section{Registri e scene}
+
+\subsection{Registri}
+
+\begin{Verbatim}
+\defcharacter{ald}{name=Aldric, short=AL, color=blue, mark=circle}
+\defprop{crown}{name=The Iron Crown, short=CR}
+\deflocation{tavern}{name=Elfsong Tavern,
+  description={Ground floor, bar on the left, fireplace at the back.}}
+\deftime{night}{name=Night, description={Rain, candlelight.},
+  background=blue!12}
+\end{Verbatim}
+
+Il primo argomento è la \emph{chiave} con cui ci si riferisce alla voce nel
+resto del documento.
+
+\begin{tabularx}{\linewidth}{@{}llL@{}}
+\toprule
+Chiave & Usata da & Significato \\
+\midrule
+\key{name} & tutti & Nome completo (default: la chiave). \\
+\key{short} & personaggi, prop & Sigla mostrata sul bozzetto (default: la
+  chiave). \\
+\key{color} & personaggi, prop & Colore della figura (default: da una
+  tavolozza). \\
+\key{mark} & personaggi, prop & \key{circle}, \key{square},
+  \key{triangle}, \key{diamond}, \key{star}, \key{cross}
+  (default: a rotazione). \\
+\key{description} & tutti & Testo per il compendio. \\
+\key{background} & momenti & Colore di sfondo delle vignette di quel
+  momento. \\
+\bottomrule
+\end{tabularx}
+
+Personaggi e prop condividono la tavolozza e la sequenza dei segni, così due
+voci non si confondono mai. Una chiave usata ma non definita produce un
+avviso, e al suo posto compare \textcolor{red}{\texttt{?chiave?}}, sia in
+bozza sia nella versione finale.
+
+\subsection{Scene}
+
+\verb|\scene{tavern}{night}| imposta luogo e momento correnti. Restano validi
+fino alla \cs{scene} successiva, anche attraverso più tavole. Ogni vignetta li
+eredita; una singola vignetta può cambiarli con \key{location=} o
+\key{time=}. Entrambi gli argomenti possono essere vuoti. In bozza, la riga
+``Luogo $\cdot$ Momento'' compare nell'etichetta della vignetta solo quando
+la scena cambia.
+
+Lo sfondo di una vignetta è, in quest'ordine: la sua chiave
+\key{background}, lo sfondo del momento, il bianco. \key{transparent} ha la
+precedenza su tutti.
+
+\begin{figure}[h]
+\centering
+\includegraphics[page=1,width=0.3\linewidth]{example-registries.pdf}\hfil
+\includegraphics[page=2,width=0.3\linewidth]{example-registries.pdf}
+\caption{\texttt{example-registries.tex}: scene e sfondi per momento; un
+luogo non definito compare come \texttt{?sewers?}.}
+\end{figure}
+
+%% ==================================================================
+\section{Contenuto delle vignette}
+
+I comandi di questa sezione si usano dentro una \texttt{panel}, con
+coordinate della vignetta. Tutti accettano la chiave \key{breakout}:
+l'elemento non viene ritagliato dalla vignetta e viene disegnato sopra il
+frame.
+
+\subsection{Personaggi}
+
+\begin{Verbatim}
+\character{ald}[at={0.3,0.9}, height=0.7, pose=seated, facing=right]
+\end{Verbatim}
+
+\begin{tabularx}{\linewidth}{@{}llL@{}}
+\toprule
+Chiave & Default & Significato \\
+\midrule
+\key{at} & 0.5,0.95 & Base della figura: i piedi, oppure la linea di taglio
+  per le inquadrature parziali. \\
+\key{height} & 0.6 & Con \key{framing=full}: altezza della figura in piedi,
+  così figure sedute o sdraiate restano in scala. Con gli altri tagli:
+  altezza della parte visibile. \\
+\key{framing} & full & \key{full} (figura intera), \key{american} (dal
+  ginocchio in su), \key{bust} (mezzo busto), \key{head} (solo la testa). \\
+\key{pose} & standing & \key{standing}, \key{walking}, \key{running},
+  \key{seated}, \key{crouching}, \key{lying}, \key{leaping}. Una posa non
+  prevista si disegna in piedi e il suo nome compare in bozza. \\
+\key{facing} & front & \key{front} (occhi), \key{back} (testa scura),
+  \key{left}, \key{right} (naso sulla testa). \\
+\bottomrule
+\end{tabularx}
+
+La figura è disegnata nel colore del personaggio, con il suo segno sul petto.
+In bozza, sopra la testa compaiono sigla e posa.
+
+\subsection{Prop, dettagli ed elementi}
+
+\begin{Verbatim}
+\prop{crown}[at={0.6,0.5}, size=0.12]
+\detail{ald}{hands, gripping the crown}[size={0.6,0.4}]
+\element{Fireplace}[at={0.8,0.4}, size={0.25,0.6}]
+\end{Verbatim}
+
+\begin{description}[leftmargin=2em, style=nextline]
+\item[\cs{prop}] Il segno del prop; \key{size} è una frazione dell'altezza
+  della vignetta (oppure una misura).
+\item[\cs{detail}] Un dettaglio del corpo di un personaggio, come riquadro
+  arrotondato nel suo colore: mani, occhi, stivali.
+\item[\cs{element}] Un riquadro tratteggiato con una scritta, per parti della
+  scena che non serve mettere nei registri.
+\end{description}
+Per tutti e tre \key{at} indica il centro.
+
+\begin{figure}[h]
+\centering
+\includegraphics[page=1,width=0.35\linewidth]{example-figures.pdf}\hfil
+\includegraphics[page=2,width=0.35\linewidth]{example-figures.pdf}
+\caption{\texttt{example-figures.tex}: le pose; tagli, elementi, un prop,
+dettagli e una figura che esce dalla vignetta.}
+\end{figure}
+
+%% ==================================================================
+\section{Testo}
+
+Didascalie, balloon e onomatopee sono disegnati sopra la vignetta, senza
+ritaglio, nell'ordine in cui sono scritti, che è anche l'ordine di lettura.
+In bozza ognuno porta la sigla di chi parla e il numero d'ordine di lettura.
+
+\subsection{Didascalie}
+
+\begin{Verbatim}
+\caption{Baldur's Gate. Three days later.}
+\caption{Meanwhile, at the door...}[pos=top-left, straddle]
+\end{Verbatim}
+
+Chiavi: \key{pos} (\key{top-left} di default, \key{top}, \key{top-right},
+\key{bottom-left}, \key{bottom}, \key{bottom-right}), \key{at} (centro
+libero), \key{width} (0.45 della vignetta), \key{straddle} (a cavallo del
+bordo superiore o inferiore), \key{rotate}. Il comando \cs{narration} è un
+sinonimo; si veda l'opzione di classe \key{caption=narration}.
+
+\subsection{Balloon}
+
+\begin{Verbatim}
+\balloon{ald}{Where is she?}[at={0.6,0.3}]
+\balloon{mira}{He hasn't seen me yet.}[type=thought]
+\balloon{}{Open up! City Watch!}[type=off, tail=right]
+\end{Verbatim}
+
+Il primo argomento è chi parla. Se il personaggio è disegnato nella stessa
+vignetta, la coda punta alla sua testa. Può essere vuoto, per voci senza
+personaggio.
+
+\begin{tabularx}{\linewidth}{@{}llL@{}}
+\toprule
+Chiave & Default & Significato \\
+\midrule
+\key{type} & speech & \key{speech} (parlato), \key{thought} (nuvola con
+  bollicine), \key{whisper} (sussurro, tratteggiato), \key{shout} (urlo, a
+  esplosione), \key{off} (fuori campo), \key{radio} (coda a zig-zag). \\
+\key{at} & automatico & Centro del balloon. Se manca, i balloon si
+  dispongono in alto nella vignetta, da sinistra a destra, nell'ordine in cui
+  sono scritti. \\
+\key{tail} & auto & \key{auto}, \key{none}, \key{left}, \key{right},
+  \key{top}, \key{bottom}, oppure un punto \verb|{x,y}|. \\
+\key{width} & 0.42 & Larghezza massima, frazione della vignetta. \\
+\key{continue} & --- & Collega il balloon al precedente. \\
+\bottomrule
+\end{tabularx}
+
+\subsection{Onomatopee e scritte nella scena}
+
+\begin{Verbatim}
+\sfx{Crash!}[at={0.5,0.85}, rotate=-8, size=30pt, color=red]
+\sign{THE ELFSONG}[at={0.5,0.3}, rotate=3, size=12pt]
+\end{Verbatim}
+
+\cs{sfx} disegna lettere grandi con contorno, sopra la vignetta. \cs{sign}
+scrive un testo che fa parte della scena (insegne, lettere, scritte sui muri):
+è ritagliato dalla vignetta e, in bozza, è segnato con un riquadro puntinato.
+
+\begin{figure}[h]
+\centering
+\includegraphics[page=1,width=0.42\linewidth]{example-text.pdf}
+\caption{\texttt{example-text.tex}: didascalia, balloon di parlato, pensiero e
+sussurro, posizionamento automatico, balloon collegati, un urlo,
+un'onomatopea, una voce fuori campo, una scritta nella scena, una didascalia
+a cavallo del bordo e una voce alla radio.}
+\end{figure}
+
+%% ==================================================================
+\section{Annotazioni di bozza}
+\label{sec:shot}
+
+Gli elementi seguenti compaiono solo in bozza.
+
+\begin{description}[leftmargin=2em, style=nextline]
+\item[\cs{describe}\{testo\}{[pos=bottom|top]}] Descrizione della vignetta
+  per il disegnatore, in un riquadro in fondo (o in alto) alla vignetta.
+\item[\cs{note}\{testo\}{[at=\{x,y\}]}] Un post-it; per default nell'angolo
+  in alto a destra.
+\item[\cs{motion}\{(x1,y1) -> (x2,y2) -> ...\}{[bend=..., label=...]}] Una
+  freccia per un movimento o una traiettoria.
+\end{description}
+
+\subsection{Inquadratura e angolazione}
+
+Le chiavi della vignetta \key{shot} e \key{angle} descrivono l'inquadratura;
+in bozza compaiono nell'etichetta. \key{shot} riguarda l'intera vignetta,
+\key{framing} un singolo personaggio.
+
+\begin{tabularx}{\linewidth}{@{}lL@{}}
+\toprule
+\key{shot} & Cosa si vede \\
+\midrule
+\key{extreme-long} & Campo lunghissimo: un paesaggio o un ambiente vasto;
+  figure minuscole o assenti. \\
+\key{long} & Campo lungo: l'ambiente intero, con figure riconoscibili ma
+  piccole. \\
+\key{full} & Figura intera: dalla testa ai piedi, con un po' di ambiente. \\
+\key{american} & Piano americano: dal ginocchio in su. \\
+\key{medium} & Mezza figura: dalla vita in su; l'inquadratura tipica dei
+  dialoghi. \\
+\key{close-up} & Primo piano: testa e spalle; si leggono le espressioni. \\
+\key{extreme-close-up} & Primissimo piano: solo il volto, o parte di esso. \\
+\key{detail} & Dettaglio: un oggetto o una parte del corpo, isolati. \\
+\midrule
+\key{angle} & Punto di vista \\
+\midrule
+\key{eye} & Ad altezza d'occhi; neutra. \\
+\key{high} & Dall'alto; il soggetto appare più piccolo o vulnerabile. \\
+\key{low} & Dal basso; il soggetto appare imponente o minaccioso. \\
+\key{bird} & A volo d'uccello: in verticale dall'alto, come una pianta. \\
+\key{worm} & Da terra verso l'alto, in modo esasperato. \\
+\key{dutch} & Camera inclinata; suggerisce disagio o tensione. \\
+\bottomrule
+\end{tabularx}
+
+Valori fuori da questi elenchi sono accettati e scritti così come sono.
+
+\begin{figure}[h]
+\centering
+\includegraphics[page=1,width=0.42\linewidth]{example-annotations.pdf}
+\caption{\texttt{example-annotations.tex}: descrizioni, note, frecce di
+movimento, inquadratura e angolazione nelle etichette.}
+\end{figure}
+
+%% ==================================================================
+\section{Controlli, compendio e sceneggiatura}
+
+\subsection{Controlli}
+
+La classe scrive avvisi nel log e continua la compilazione:
+\begin{itemize}
+\item chiavi non definite (con un riepilogo alla fine);
+\item vignette con più di \key{max words} parole tra balloon e didascalie; in
+  bozza l'etichetta della vignetta diventa rossa, per esempio
+  ``! 41 words'';
+\item due vignette con lo stesso \key{id}, o due vignette della stessa tavola
+  con lo stesso \key{read};
+\item voci dei registri mai usate.
+\end{itemize}
+
+\subsection{Compendio}
+
+\verb|\printcompendium[titolo]| stampa le pagine di riferimento per il
+disegnatore: personaggi e prop con segno, nome, chiave e sigla; luoghi e
+momenti con descrizioni e colori di sfondo. Accanto a ogni voce compaiono le
+tavole in cui appare; le voci mai usate sono in grigio. Il compendio può stare
+in qualsiasi punto del documento; occorre compilare due volte.
+
+\subsection{Sceneggiatura}
+
+\verb|\printscript[titolo]| stampa la sceneggiatura ricavata dalle tavole:
+per ogni tavola, le vignette in ordine di lettura, con inquadratura,
+angolazione, luogo, momento e personaggi, la descrizione, e poi didascalie,
+battute, onomatopee, scritte, prop, dettagli e note. Va messo \emph{dopo} le
+tavole.
+
+Entrambi i comandi producono le loro pagine ogni volta che vengono usati, in
+bozza come nella versione finale.
+
+\begin{figure}[h]
+\centering
+\includegraphics[page=4,width=0.35\linewidth]{example-script.pdf}\hfil
+\includegraphics[page=5,width=0.35\linewidth]{example-script.pdf}
+\caption{\texttt{example-script.tex}: compendio e sceneggiatura.}
+\end{figure}
+
+%% ==================================================================
+\section{Personalizzazione}
+
+\begin{itemize}
+\item Stili di frame: \cs{defframestyle}.
+\item Impostazioni globali: \cs{comicsetup}.
+\item I colori della bozza e delle annotazioni sono definiti con
+  \cs{colorlet} e si possono ridefinire dopo \verb|\makeatletter|:
+  \texttt{cd@bleedcolor}, \texttt{cd@trimcolor}, \texttt{cd@safecolor},
+  \texttt{cd@gridcolor}, \texttt{cd@labelcolor}, \texttt{cd@notecolor},
+  \texttt{cd@motioncolor}. Per esempio:
+\begin{Verbatim}
+\makeatletter \colorlet{cd@notecolor}{green!20} \makeatother
+\end{Verbatim}
+\item Dentro una vignetta si può scrivere codice Ti\emph{k}Z, usando le
+  coordinate \texttt{(panel-sw)} e \texttt{(panel-ne)}.
+\end{itemize}
+
+%% ==================================================================
+\section{Limiti noti e cose da fare}
+
+\subsection{Limiti noti}
+\begin{itemize}
+\item Il posizionamento automatico dei balloon non evita i personaggi né le
+  code degli altri balloon; per un risultato preciso si usa \key{at}.
+\item Sui lati al vivo il frame della vignetta viene comunque disegnato (cade
+  nell'abbondanza, quindi in stampa viene tagliato).
+\item \cs{printscript} deve seguire le tavole.
+\item Le tavole di una doppia pagina sono indicizzate con il numero della
+  pagina di sinistra.
+\end{itemize}
+
+\subsection{Cose da fare}
+\begin{itemize}
+\item Esportazione delle vignette (tavola, identificativo, ordine di lettura,
+  posizione, dimensioni, forma) in un file JSON, per edizioni digitali con
+  lettura vignetta per vignetta.
+\item Opzione per nascondere la griglia in bozza.
+\item Opzione per non disegnare il frame sui lati al vivo.
+\item Immagini di riferimento per i personaggi.
+\item Pacchetto per CTAN (\texttt{.dtx}/\texttt{.ins}).
+\end{itemize}
+
+\section*{Licenza}
+\textsf{comicdesign} è distribuita con la \LaTeX{} Project Public License,
+versione 1.3c.
+
+\end{document}
