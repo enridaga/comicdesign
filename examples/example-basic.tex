@@ -1,0 +1,20 @@
+\documentclass[draft, format=a4]{comicdesign}
+
+\comicsetup{
+  grid   = 3x4,
+  gutter = 4mm,
+  margin = 12mm,
+  bleed  = 3mm,
+}
+
+\begin{document}
+
+% Page 1: default grid (3 columns x 4 rows)
+\begin{comicpage}
+\end{comicpage}
+
+% Page 2: grid redefined for this page only, wider inner margin
+\begin{comicpage}[grid=2x3, gutter=6mm, margin inner=20mm]
+\end{comicpage}
+
+\end{document}
