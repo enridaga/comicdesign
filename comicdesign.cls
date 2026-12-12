@@ -24,7 +24,7 @@
 \RequirePackage{iftex}
 \RequirePackage{geometry}
 \RequirePackage{tikz}
-\usetikzlibrary{calc, shapes.geometric, shapes.misc, shapes.symbols}
+\usetikzlibrary{calc, shapes.geometric, shapes.misc, shapes.symbols, arrows.meta}
 \RequirePackage{varwidth}
 \RequirePackage[outline]{contour}
 
@@ -376,6 +376,8 @@
   location/.store in  = \cd@p@loc,
   time/.store in      = \cd@p@time,
   background/.store in = \cd@p@background,
+  shot/.store in      = \cd@p@shot,
+  angle/.store in     = \cd@p@angle,
 }
 \newcommand\cd@panel@defaults{%
   \def\cd@p@id{}\def\cd@p@at{}\def\cd@p@size{}\def\cd@p@cells{}%
@@ -386,6 +388,7 @@
   \def\cd@p@bleed{}\def\cd@p@z{0}\def\cd@p@zgiven{0}%
   \def\cd@p@read{}\def\cd@p@rotate{0}%
   \let\cd@p@loc\relax \let\cd@p@time\relax \def\cd@p@background{}%
+  \def\cd@p@shot{}\def\cd@p@angle{}%
 }
 
 %% ------------------------------------------------------------------
@@ -557,7 +560,7 @@
     \coordinate (panel-ne) at (\cd@xr,\cd@yt);
     \begin{scope}
       \edef\cd@tmp{\noexpand\clip \cd@shapepath;}\cd@tmp
-      \gdef\cd@breakouts{}\gdef\cd@textlayer{}%
+      \gdef\cd@breakouts{}\gdef\cd@textlayer{}\gdef\cd@annotlayer{}%
       \global\cd@ntext=0 \global\cd@nballoon=0
       \cd@resetcursor
       \csname cd@panel@body@#1\endcsname
@@ -568,12 +571,17 @@
     \gdef\cd@breakouts{}%
     \cd@textlayer
     \gdef\cd@textlayer{}%
+    % draft annotations, on top of everything
+    \ifcd@opt@draft \cd@annotlayer \fi
+    \gdef\cd@annotlayer{}%
     \ifcd@opt@draft
       \node[anchor=south west, inner sep=0.5pt, text=cd@labelcolor,
             font=\sffamily\tiny, align=left]
         at (\cd@bx,\cd@yt)
         {\csname cd@panel@id@#1\endcsname\
          \textperiodcentered\ \csname cd@panel@read@#1\endcsname
+         \ifx\cd@p@shot\@empty\ifx\cd@p@angle\@empty\else\cd@shotlabel\fi
+         \else\cd@shotlabel\fi
          \cd@scenelabel{#1}};
     \fi
   \end{scope}
@@ -728,8 +736,8 @@
   \let\cd@ax\cd@px \let\cd@ay\cd@py
   \pgfmathsetlengthmacro\cd@oy{\cd@ay-\cd@cut*\cd@H}%
   \def\cd@d{1}\def\cd@t{left}\ifx\cd@i@facing\cd@t \def\cd@d{-1}\fi
-  \pgfmathsetlengthmacro\cd@lw{max(0.4pt,0.018*\cd@H)}%  limbs
-  \pgfmathsetlengthmacro\cd@hw{max(0.4pt,0.010*\cd@H)}%  head outline
+  \pgfmathsetlengthmacro\cd@lw{min(4pt,max(0.4pt,0.018*\cd@H))}%  limbs
+  \pgfmathsetlengthmacro\cd@hw{min(1.6pt,max(0.4pt,0.010*\cd@H))}% head outline
   \pgfmathsetlengthmacro\cd@tw{0.09*\cd@H}%              torso
   \begin{scope}
     \ifdim\cd@cut pt>0pt
@@ -1178,6 +1186,110 @@
 \ifx\cd@tmp\cd@tmpb\else
   \RenewDocumentCommand\caption{+m O{}}{\narration{#1}[#2]}
 \fi
+
+%% ------------------------------------------------------------------
+%% Draft annotations: description, notes, motion (draft only)
+%% ------------------------------------------------------------------
+\gdef\cd@annotlayer{}
+\colorlet{cd@notecolor}{yellow!45}
+\colorlet{cd@motioncolor}{orange!85!black}
+% shot and angle in the panel label: " · close-up, low"
+\newcommand\cd@shotlabel{%
+  \ \textperiodcentered\ \cd@p@shot
+  \ifx\cd@p@shot\@empty\else\ifx\cd@p@angle\@empty\else,\ \fi\fi
+  \cd@p@angle}
+
+\pgfkeys{
+  /comicdesign/annot/.is family, /comicdesign/annot,
+  pos/.store in   = \cd@a@pos,
+  at/.store in    = \cd@a@at,
+  bend/.store in  = \cd@a@bend,
+  label/.store in = \cd@a@label,
+}
+\newcommand\cd@annot@defaults{%
+  \def\cd@a@pos{bottom}\def\cd@a@at{}\def\cd@a@bend{0}\def\cd@a@label{}}
+
+% \describe{text}[pos=bottom|top]
+\newcommand\cd@drawdescribe[2]{%
+  \begingroup
+  \cd@annot@defaults \pgfkeys{/comicdesign/annot/.cd,#2}%
+  \pgfmathsetlengthmacro\cd@dw{\cd@bw-5mm}%
+  \def\cd@t{top}%
+  \ifx\cd@a@pos\cd@t
+    \def\cd@anchor{north west}\pgfmathsetlengthmacro\cd@ay{\cd@by+\cd@bh-1.5mm}%
+  \else
+    \def\cd@anchor{south west}\pgfmathsetlengthmacro\cd@ay{\cd@by+1.5mm}%
+  \fi
+  \node[anchor=\cd@anchor, draw=black!40, line width=0.3pt, fill=white,
+        fill opacity=0.85, text opacity=1, inner sep=1mm,
+        text width=\cd@dw, font=\itshape\scriptsize, text=black!80,
+        align=left]
+    at (\cd@bx+1.5mm,\cd@ay) {#1};
+  \endgroup}
+
+% \note{text}[at={x,y}]: a sticky note
+\newcommand\cd@drawnote[2]{%
+  \begingroup
+  \cd@annot@defaults \pgfkeys{/comicdesign/annot/.cd,#2}%
+  \pgfmathsetlengthmacro\cd@nw{min(35mm,0.45*\cd@bw)}%
+  \ifx\cd@a@at\@empty
+    \def\cd@anchor{north east}%
+    \pgfmathsetlengthmacro\cd@px{\cd@bx+\cd@bw-2mm}%
+    \pgfmathsetlengthmacro\cd@py{\cd@by+\cd@bh-2mm}%
+  \else
+    \def\cd@anchor{center}\let\cd@i@at\cd@a@at \cd@pat{}{0.5,0.5}%
+  \fi
+  \node[anchor=\cd@anchor, fill=cd@notecolor, draw=yellow!60!black,
+        line width=0.3pt, inner sep=1.2mm, text width=\cd@nw,
+        font=\sffamily\scriptsize, align=left, rotate=2]
+    (cd-note) at (\cd@px,\cd@py) {#1};
+  \fill[red!70!black] (cd-note.north) circle (0.8mm);
+  \endgroup}
+
+% \motion{(x1,y1) -> (x2,y2) -> ...}[bend=..., label=...]
+\ExplSyntaxOn
+\seq_new:N \l__cd_motion_seq
+\cs_new_protected:Npn \cd@motionpoints #1
+  {
+    \seq_set_split:Nnn \l__cd_motion_seq { -> } {#1}
+    \tl_clear:N \l_tmpa_tl
+    \int_zero:N \l_tmpa_int
+    \seq_map_inline:Nn \l__cd_motion_seq
+      {
+        \int_incr:N \l_tmpa_int
+        \cd@motionpoint ##1
+        \int_compare:nNnTF { \l_tmpa_int } = { 1 }
+          { \tl_put_right:Nx \l_tmpa_tl { (\cd@px,\cd@py) } }
+          { \tl_put_right:Nx \l_tmpa_tl
+              { ~ to [ bend~left = \cd@a@bend ] ~
+                \int_compare:nNnT { \l_tmpa_int } = { 2 }
+                  { \exp_not:V \cd@motionlabelnode ~ }
+                (\cd@px,\cd@py) } }
+      }
+    \tl_set_eq:NN \cd@motionpath \l_tmpa_tl
+  }
+\ExplSyntaxOff
+\def\cd@motionpoint(#1,#2){\cd@ppos{#1}{#2}}
+\newcommand\cd@drawmotion[2]{%
+  \begingroup
+  \cd@annot@defaults \pgfkeys{/comicdesign/annot/.cd,#2}%
+  \ifx\cd@a@label\@empty \def\cd@motionlabelnode{}\else
+    \def\cd@motionlabelnode{node[midway, sloped, above, opacity=1,
+      text=cd@motioncolor, font=\sffamily\scriptsize\bfseries] {\cd@a@label}}%
+  \fi
+  \cd@motionpoints{#1}%
+  \expandafter\cd@motionarrow\expandafter{\cd@motionpath}%
+  \endgroup}
+\newcommand\cd@motionarrow[1]{%
+  \draw[cd@motioncolor, line width=2.2pt, opacity=0.75,
+        dash pattern=on 6pt off 3pt, line cap=round,
+        -{Stealth[length=4mm, width=4mm]}] #1;}
+
+%% ---- User commands (inside a panel) --------------------------------
+\newcommand\cd@toannot[1]{\g@addto@macro\cd@annotlayer{#1}}
+\NewDocumentCommand\describe{+m O{}}{\cd@toannot{\cd@drawdescribe{#1}{#2}}}
+\NewDocumentCommand\note{+m O{}}{\cd@toannot{\cd@drawnote{#1}{#2}}}
+\NewDocumentCommand\motion{m O{}}{\cd@toannot{\cd@drawmotion{#1}{#2}}}
 
 %% ------------------------------------------------------------------
 %% Draft decorations
