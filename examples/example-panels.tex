@@ -1,0 +1,49 @@
+\documentclass[draft, format=a4]{comicdesign}
+
+\comicsetup{grid=3x4, gutter=4mm, margin=12mm, bleed=3mm}
+\defframestyle{dream}{draw=black!60, line width=1pt, dash pattern=on 1pt off 2pt}
+
+\begin{document}
+
+% Page 1: automatic layout, slanted divider, styles, a floating panel
+\begin{comicpage}[layout={2,1,2}, row heights={1,1.4,1}]
+  \begin{panel}[move se={-8mm,0}]\end{panel}
+  \begin{panel}[move sw={-8mm,0}]\end{panel}
+  \begin{panel}[frame=flashback]\end{panel}
+  \begin{panel}[frame=rounded]\end{panel}
+  \begin{panel}[frame=dream]\end{panel}
+  \begin{panel}[id=reveal, at={0.55,0.38}, size={0.38,0.22},
+                float, frame=thick, rotate=-4]\end{panel}
+\end{comicpage}
+
+% Page 2: grid cells, circle, polygon, bleed, read order
+\begin{comicpage}
+  \begin{panel}[cells={1-3,1}, bleed={left,top,right}]\end{panel}
+  \begin{panel}[cells={1,2-3}, read=3]\end{panel}
+  \begin{panel}[cells={2-3,2}, read=2]\end{panel}
+  \begin{panel}[cells={2-3,3}, shape=polygon,
+                points={(0,0),(1,0),(1,1),(0.2,1),(0,0.6)}]\end{panel}
+  \begin{panel}[cells={1-3,4}, frame=thin]\end{panel}
+  \begin{panel}[at={20mm,150mm}, size={45mm,45mm}, shape=circle,
+                float, frame=thick]\end{panel}
+\end{comicpage}
+
+% Page 3: full-page panel with a floating inset
+\begin{comicpage}
+  \begin{panel}[fullpage]
+    \fill[black!10] (panel-sw) rectangle (panel-ne);
+  \end{panel}
+  \begin{panel}[at={0.08,0.70}, size={0.45,0.22}, float]\end{panel}
+\end{comicpage}
+
+% Pages 4-5: a spread, with a panel crossing the fold
+\begin{comicspread}[layout={3,2}]
+  \begin{panel}\end{panel}
+  \begin{panel}\end{panel}
+  \begin{panel}\end{panel}
+  \begin{panel}[bleed=bottom]\end{panel}
+  \begin{panel}[bleed=bottom]\end{panel}
+  \begin{panel}[at={0.35,0.30}, size={0.30,0.25}, float, shape=circle]\end{panel}
+\end{comicspread}
+
+\end{document}
