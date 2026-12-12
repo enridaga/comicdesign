@@ -13,6 +13,7 @@
 \DeclareBoolOption[true]{draft}
 \DeclareComplementaryOption{final}{draft}
 \DeclareStringOption[a4]{format}
+\DeclareStringOption[caption]{caption}% name of the caption command
 \ProcessKeyvalOptions*
 % Do not pass our options (e.g. draft) to the base class or to other
 % packages: graphicx, for instance, would stop including images.
@@ -23,11 +24,15 @@
 \RequirePackage{iftex}
 \RequirePackage{geometry}
 \RequirePackage{tikz}
-\usetikzlibrary{calc, shapes.geometric, shapes.misc}
+\usetikzlibrary{calc, shapes.geometric, shapes.misc, shapes.symbols}
+\RequirePackage{varwidth}
+\RequirePackage[outline]{contour}
 
-% Unicode engine (LuaLaTeX/XeLaTeX): used in later steps for OpenType fonts.
+% Fonts. With LuaLaTeX/XeLaTeX, load fontspec in your preamble to use
+% OpenType fonts for the lettering (keys `lettering font', `sfx font').
 \newif\ifcd@unicode
-\iftutex \cd@unicodetrue \else \cd@unicodefalse \fi
+\iftutex \cd@unicodetrue \else \cd@unicodefalse \RequirePackage[T1]{fontenc}\fi
+\RequirePackage{lmodern}
 
 %% ------------------------------------------------------------------
 %% Settings
@@ -48,8 +53,16 @@
   grid/.code    = {\cd@parsegrid#1\@nil},
   gutter/.store in        = \cd@gutter,
   layout/.store in        = \cd@layout,
+  % lettering
+  lettering/.store in      = \cd@lettering,      % caps | normal
+  lettering font/.store in = \cd@letteringfont,  % OpenType font (LuaLaTeX)
+  lettering size/.store in = \cd@letteringsize,
+  sfx font/.store in       = \cd@sfxfont,        % OpenType font (LuaLaTeX)
+  caption color/.store in  = \cd@captioncolor,
   % defaults
   bleed = 3mm, margin = 12mm, grid = 3x4, gutter = 4mm, layout = {2,2,2},
+  lettering = caps, lettering font = {}, lettering size = 8.5pt,
+  sfx font = {}, caption color = yellow!15,
 }
 
 % Paper formats (trim size, i.e. the final page)
@@ -524,6 +537,7 @@
       -- (\cd@P@sw) -- (\cd@P@nw) -- cycle}%
   \fi\fi
   % ---- draw
+  \def\cd@curpanel{#1}%
   \begin{scope}[rotate around={\cd@p@rotate:(\cd@mx,\cd@my)}]
     \ifcd@p@transparent\else
       % background: panel key, else the time's background, else white
@@ -543,17 +557,20 @@
     \coordinate (panel-ne) at (\cd@xr,\cd@yt);
     \begin{scope}
       \edef\cd@tmp{\noexpand\clip \cd@shapepath;}\cd@tmp
-      \gdef\cd@breakouts{}%
+      \gdef\cd@breakouts{}\gdef\cd@textlayer{}%
+      \global\cd@ntext=0 \global\cd@nballoon=0
+      \cd@resetcursor
       \csname cd@panel@body@#1\endcsname
     \end{scope}
     \edef\cd@tmp{\noexpand\path[cd frame/\cd@p@frame] \cd@shapepath;}\cd@tmp
-    % items that break out of the frame
+    % items that break out of the frame, then the text (unclipped)
     \cd@breakouts
     \gdef\cd@breakouts{}%
+    \cd@textlayer
+    \gdef\cd@textlayer{}%
     \ifcd@opt@draft
-      \node[anchor=north west, inner sep=1.5pt, fill=white, fill opacity=0.7,
-            text opacity=1, text=cd@labelcolor, font=\sffamily\tiny,
-            align=left]
+      \node[anchor=south west, inner sep=0.5pt, text=cd@labelcolor,
+            font=\sffamily\tiny, align=left]
         at (\cd@bx,\cd@yt)
         {\csname cd@panel@id@#1\endcsname\
          \textperiodcentered\ \csname cd@panel@read@#1\endcsname
@@ -582,6 +599,7 @@
   \cd@len\cd@dx{#1}{\cd@bw}\cd@len\cd@dy{#2}{\cd@bh}%
   \pgfmathsetlengthmacro\cd@cx{\cd@bx+\cd@dx}%
   \pgfmathsetlengthmacro\cd@cy{\cd@by+\cd@bh-\cd@dy}}
+
 %% ------------------------------------------------------------------
 %% Panel contents: characters, props, details, elements
 %% Coordinates inside a panel: x to the right, y downwards, from the
@@ -748,12 +766,20 @@
       \fi
       \coordinate (cd-chest) at ($(\cd@fs)!0.4!(\cd@fp)$);
       \coordinate (cd-top) at ($(\cd@fh)+(0,0.09)$);
+      \coordinate (cd-head) at (\cd@fh);
     \end{scope}
     % mark on the chest (not mirrored)
     \pgfmathsetlengthmacro\cd@ms{0.09*\cd@H}%
     \node[cd mark/\cd@emark, draw=\cd@ecolor, fill=white, line width=0.5pt,
           minimum size=\cd@ms, inner sep=0pt] at (cd-chest) {};
   \end{scope}
+  % remember the head, for balloon tails (only if visible)
+  \pgfpointanchor{cd-head}{center}\pgfgetlastxy\cd@hx\cd@hy
+  \ifdim\cd@hy<\cd@ay\else
+    \pgfmathsetlengthmacro\cd@hr{0.08*\cd@H}%
+    \expandafter\xdef\csname cd@head@\cd@curpanel @#1\endcsname
+      {{\cd@hx}{\cd@hy}{\cd@hr}}%
+  \fi
   % draft label above the head
   \ifcd@showlabel
     \node[cd item label, anchor=south] at (cd-top)
@@ -817,6 +843,341 @@
 \NewDocumentCommand\prop{m O{}}{\cd@dispatch{\cd@drawprop{#1}{#2}}{#2}}
 \NewDocumentCommand\detail{m m O{}}{\cd@dispatch{\cd@drawdetail{#1}{#2}{#3}}{#3}}
 \NewDocumentCommand\element{m O{}}{\cd@dispatch{\cd@drawelement{#1}{#2}}{#2}}
+
+%% ------------------------------------------------------------------
+%% Text read by the reader: captions, balloons, sound effects, signs
+%% Captions, balloons and sound effects are drawn after the panel frame,
+%% unclipped, in the order they are written (= reading order).
+%% Signs belong to the scene: drawn in place, clipped by the panel.
+%% ------------------------------------------------------------------
+\gdef\cd@textlayer{}
+\newbox\cd@measure
+% \cd@ifin{needle}{\macro}: \in@ with the macro expanded
+\newcommand\cd@ifin[2]{\edef\cd@tmpc{\noexpand\in@{#1}{#2}}\cd@tmpc}
+\newcount\cd@ntext     % reading order of the text in the panel
+\newcount\cd@nballoon  % balloons in the panel (for "continue")
+\def\cd@curpanel{0}
+\newif\ifcd@t@continue \newif\ifcd@t@straddle
+\pgfkeys{
+  /comicdesign/text/.is family, /comicdesign/text,
+  at/.store in     = \cd@t@at,
+  pos/.store in    = \cd@t@pos,
+  width/.store in  = \cd@t@width,
+  type/.store in   = \cd@t@type,
+  tail/.store in   = \cd@t@tail,
+  rotate/.store in = \cd@t@rotate,
+  size/.store in   = \cd@t@size,
+  color/.store in  = \cd@t@color,
+  continue/.code   = {\cd@t@continuetrue},
+  straddle/.code   = {\cd@t@straddletrue},
+}
+\newcommand\cd@text@defaults{%
+  \def\cd@t@at{}\def\cd@t@pos{top-left}\def\cd@t@width{}%
+  \def\cd@t@type{speech}\def\cd@t@tail{auto}\def\cd@t@rotate{0}%
+  \def\cd@t@size{}\def\cd@t@color{}%
+  \cd@t@continuefalse \cd@t@straddlefalse}
+
+% lettering: font and case
+\AddToHook{begindocument/before}{%
+  \@ifpackageloaded{fontspec}{%
+    \ifx\cd@letteringfont\@empty\else
+      \expandafter\newfontfamily\expandafter\cd@letterfamily
+        \expandafter{\cd@letteringfont}\fi
+    \ifx\cd@sfxfont\@empty\else
+      \expandafter\newfontfamily\expandafter\cd@sfxfamily
+        \expandafter{\cd@sfxfont}\fi
+  }{%
+    \ifx\cd@letteringfont\@empty\ifx\cd@sfxfont\@empty\else
+      \ClassWarning{comicdesign}{`sfx font' needs LuaLaTeX and fontspec}\fi
+    \else
+      \ClassWarning{comicdesign}{`lettering font' needs LuaLaTeX and fontspec}\fi
+  }}
+\newcommand\cd@letterfont{%
+  \ifdefined\cd@letterfamily \cd@letterfamily \else \sffamily \fi
+  \fontsize{\cd@letteringsize}{1.2\dimexpr\cd@letteringsize\relax}\selectfont}
+\newcommand\cd@sfxfontcmd{%
+  \ifdefined\cd@sfxfamily \cd@sfxfamily \else \sffamily\bfseries \fi}
+\def\cd@caps{caps}
+\newcommand\cd@lettercase[1]{%
+  \ifx\cd@lettering\cd@caps \MakeUppercase{#1}\else #1\fi}
+
+% \cd@textbox{max width}{alignment}{text}: text with its natural width
+\newcommand\cd@textbox[3]{%
+  \begin{varwidth}{#1}#2\cd@letterfont\cd@lettercase{#3}\end{varwidth}}
+
+% Automatic placement of balloons: a cursor that moves left to right
+% along the top of the panel, then down to a new row.
+\newcommand\cd@resetcursor{%
+  \pgfmathsetlengthmacro\cd@curx{\cd@bx+0.04*\cd@bw}%
+  \pgfmathsetlengthmacro\cd@cury{\cd@by+0.96*\cd@bh}%
+  \let\cd@rowbottom\cd@cury
+  \global\let\cd@gcurx\cd@curx \global\let\cd@gcury\cd@cury
+  \global\let\cd@growbottom\cd@cury}
+
+\tikzset{
+  cd balloon/.style   = {draw=black, fill=white, line width=0.9pt},
+  cd text label/.style = {font=\sffamily\tiny, inner sep=0.5pt,
+    text=cd@labelcolor, fill=white, fill opacity=0.7, text opacity=1},
+}
+
+% draft label: "speaker · order"
+\newcommand\cd@textlabel[2]{% #1 node, #2 text
+  \ifcd@opt@draft
+    \node[cd text label, anchor=south west] at (#1.north west) {#2};
+  \fi}
+
+%% ---- Captions ------------------------------------------------------
+\newcommand\cd@drawcaption[2]{% #1 text, #2 options
+  \begingroup
+  \cd@text@defaults \pgfkeys{/comicdesign/text/.cd,#2}%
+  \global\advance\cd@ntext by 1
+  \ifx\cd@t@width\@empty \def\cd@t@width{0.45}\fi
+  \cd@len\cd@tw{\cd@t@width}{\cd@bw}%
+  \pgfmathsetlengthmacro\cd@inset{1.5mm}%
+  % anchor and point
+  \let\cd@anchor\relax
+  \ifx\cd@t@at\@empty
+    \def\cd@t{top-left}\ifx\cd@t@pos\cd@t
+      \def\cd@anchor{north west}\def\cd@ax{\cd@bx+\cd@inset}\def\cd@ay{\cd@by+\cd@bh-\cd@inset}\fi
+    \def\cd@t{top}\ifx\cd@t@pos\cd@t
+      \def\cd@anchor{north}\def\cd@ax{\cd@bx+\cd@bw/2}\def\cd@ay{\cd@by+\cd@bh-\cd@inset}\fi
+    \def\cd@t{top-right}\ifx\cd@t@pos\cd@t
+      \def\cd@anchor{north east}\def\cd@ax{\cd@bx+\cd@bw-\cd@inset}\def\cd@ay{\cd@by+\cd@bh-\cd@inset}\fi
+    \def\cd@t{bottom-left}\ifx\cd@t@pos\cd@t
+      \def\cd@anchor{south west}\def\cd@ax{\cd@bx+\cd@inset}\def\cd@ay{\cd@by+\cd@inset}\fi
+    \def\cd@t{bottom}\ifx\cd@t@pos\cd@t
+      \def\cd@anchor{south}\def\cd@ax{\cd@bx+\cd@bw/2}\def\cd@ay{\cd@by+\cd@inset}\fi
+    \def\cd@t{bottom-right}\ifx\cd@t@pos\cd@t
+      \def\cd@anchor{south east}\def\cd@ax{\cd@bx+\cd@bw-\cd@inset}\def\cd@ay{\cd@by+\cd@inset}\fi
+    \ifx\cd@anchor\relax
+      \ClassWarning{comicdesign}{Unknown caption position `\cd@t@pos'}%
+      \def\cd@anchor{north west}\def\cd@ax{\cd@bx+\cd@inset}\def\cd@ay{\cd@by+\cd@bh-\cd@inset}\fi
+    % straddle: the caption sits across the top or bottom edge
+    \ifcd@t@straddle
+      \cd@ifin{top}{\cd@t@pos}%
+      \ifin@ \def\cd@ay{\cd@by+\cd@bh}\else \def\cd@ay{\cd@by}\fi
+      \def\cd@anchor{center}%
+      \cd@ifin{left}{\cd@t@pos}\ifin@ \def\cd@anchor{west}\fi
+      \cd@ifin{right}{\cd@t@pos}\ifin@ \def\cd@anchor{east}\fi
+    \fi
+  \else
+    \def\cd@anchor{center}%
+    \let\cd@i@at\cd@t@at \cd@pat{}{0.5,0.5}%
+    \let\cd@ax\cd@px \let\cd@ay\cd@py
+  \fi
+  \node[draw=black, line width=0.6pt, fill=\cd@captioncolor, inner sep=1.5mm,
+        anchor=\cd@anchor, rotate=\cd@t@rotate]
+    (cd-cap) at (\cd@ax,\cd@ay)
+    {\cd@textbox{\cd@tw}{\raggedright}{#1}};
+  \cd@textlabel{cd-cap}{\the\cd@ntext}%
+  \endgroup}
+
+%% ---- Balloons ------------------------------------------------------
+% #1 speaker key (may be empty), #2 text, #3 options
+\newcommand\cd@drawballoon[3]{%
+  \begingroup
+  \cd@text@defaults \pgfkeys{/comicdesign/text/.cd,#3}%
+  \global\advance\cd@ntext by 1
+  \global\advance\cd@nballoon by 1
+  \ifx\cd@t@width\@empty \def\cd@t@width{0.42}\fi
+  \cd@len\cd@tw{\cd@t@width}{\cd@bw}%
+  % shape of the balloon
+  \def\cd@bshape{ellipse}\def\cd@bstyle{}\def\cd@bsep{1.2mm}%
+  \def\cd@t{thought}\ifx\cd@t@type\cd@t
+    \def\cd@bshape{cloud, cloud puffs=11, cloud puff arc=110, aspect=2}%
+    \def\cd@bsep{0.6mm}\fi
+  \def\cd@t{whisper}\ifx\cd@t@type\cd@t
+    \def\cd@bstyle{dash pattern=on 2.5pt off 2pt}\fi
+  \def\cd@t{shout}\ifx\cd@t@type\cd@t
+    \def\cd@bshape{starburst, starburst point height=2.5mm,
+      random starburst=\the\cd@nballoon}\def\cd@bsep{0.8mm}\fi
+  \def\cd@t{radio}\ifx\cd@t@type\cd@t
+    \def\cd@bshape{rectangle, rounded corners=1mm}\def\cd@bsep{1.5mm}\fi
+  % the text, measured in a box first
+  \setbox\cd@measure\hbox{\pgfinterruptpicture
+    \cd@textbox{\cd@tw}{\centering}{#2}\endpgfinterruptpicture}%
+  \edef\cd@mw{\the\wd\cd@measure}%
+  \edef\cd@mh{\the\dimexpr\ht\cd@measure+\dp\cd@measure\relax}
+  % approximate outer size, for automatic placement
+  \def\cd@t{ellipse}\ifx\cd@bshape\cd@t
+    \pgfmathsetlengthmacro\cd@ow{1.414*(\cd@mw+2*\cd@bsep)}%
+    \pgfmathsetlengthmacro\cd@oh{1.414*(\cd@mh+2*\cd@bsep)}%
+  \else
+    \pgfmathsetlengthmacro\cd@ow{1.3*\cd@mw+6mm}%
+    \pgfmathsetlengthmacro\cd@oh{1.3*\cd@mh+6mm}%
+  \fi
+  % position (centre)
+  \ifx\cd@t@at\@empty
+    \let\cd@curx\cd@gcurx \let\cd@cury\cd@gcury \let\cd@rowbottom\cd@growbottom
+    % new row if it does not fit
+    \pgfmathparse{(\cd@curx+\cd@ow>\cd@bx+0.96*\cd@bw) &&
+                  (\cd@curx>\cd@bx+0.05*\cd@bw) ? 1 : 0}%
+    \ifnum\pgfmathresult=1
+      \pgfmathsetlengthmacro\cd@curx{\cd@bx+0.04*\cd@bw}%
+      \let\cd@cury\cd@rowbottom
+    \fi
+    \pgfmathsetlengthmacro\cd@cx{\cd@curx+\cd@ow/2}%
+    \pgfmathsetlengthmacro\cd@cy{\cd@cury-\cd@oh/2}%
+    % advance the cursor
+    \pgfmathsetlengthmacro\cd@curx{\cd@curx+\cd@ow+0.02*\cd@bw}%
+    \pgfmathsetlengthmacro\cd@nb{\cd@cury-\cd@oh-0.02*\cd@bh}%
+    \ifdim\cd@nb<\cd@rowbottom \let\cd@rowbottom\cd@nb \fi
+    \global\let\cd@gcurx\cd@curx \global\let\cd@gcury\cd@cury
+    \global\let\cd@growbottom\cd@rowbottom
+  \else
+    \let\cd@i@at\cd@t@at \cd@pat{}{0.5,0.2}%
+    \let\cd@cx\cd@px \let\cd@cy\cd@py
+  \fi
+  % the balloon node (path only), to know its border
+  \edef\cd@tmp{\noexpand\path node[shape=\cd@bshape, inner sep=\cd@bsep]
+    (cd-b-\the\cd@nballoon) at (\cd@cx,\cd@cy)}%
+  \cd@tmp {\phantom{\cd@textbox{\cd@tw}{\centering}{#2}}};
+  % tail target
+  \def\cd@tailx{}\def\cd@taily{}\def\cd@tailr{0pt}%
+  \def\cd@t{none}\ifx\cd@t@tail\cd@t\else
+  \def\cd@t{auto}\ifx\cd@t@tail\cd@t
+    \def\cd@t{off}\ifx\cd@t@type\cd@t \def\cd@t@tail{right}\cd@tailtoedge
+    \else\ifcsname cd@head@\cd@curpanel @#1\endcsname
+      \edef\cd@tmp{\csname cd@head@\cd@curpanel @#1\endcsname}%
+      \expandafter\cd@unpackhead\cd@tmp
+    \fi\fi
+  \else
+    \cd@tailtoedge
+  \fi\fi
+  % continuation: a bridge to the previous balloon
+  \ifcd@t@continue \ifnum\cd@nballoon>1
+    \pgfmathtruncatemacro\cd@prev{\cd@nballoon-1}%
+    \draw[line width=4pt, line cap=butt]
+      ($(cd-b-\cd@prev.center)!0.35!(cd-b-\the\cd@nballoon.center)$) --
+      ($(cd-b-\cd@prev.center)!0.65!(cd-b-\the\cd@nballoon.center)$);
+    \draw[white, line width=2.2pt, line cap=butt]
+      ($(cd-b-\cd@prev.center)!0.2!(cd-b-\the\cd@nballoon.center)$) --
+      ($(cd-b-\cd@prev.center)!0.8!(cd-b-\the\cd@nballoon.center)$);
+  \fi\fi
+  % draw: outlines first, then fills on top (so the tail merges)
+  \def\cd@t{thought}%
+  \ifx\cd@t@type\cd@t \cd@thoughttail \else
+  \def\cd@t{radio}%
+  \ifx\cd@t@type\cd@t \cd@radiotail \else
+    \ifx\cd@tailx\@empty\else \cd@tailpath{draw=black, line width=1.8pt}\fi
+  \fi\fi
+  \edef\cd@tmp{\noexpand\node[cd balloon, line width=1.8pt, fill=none,
+    shape=\cd@bshape, inner sep=\cd@bsep, \cd@bstyle] at (\cd@cx,\cd@cy)}%
+  \cd@tmp {\phantom{\cd@textbox{\cd@tw}{\centering}{#2}}};
+  \def\cd@t{whisper}\ifx\cd@t@type\cd@t
+    % dashed outline: redraw the fill area slightly inside
+    \edef\cd@tmp{\noexpand\node[draw=white, line width=1.6pt, fill=white,
+      shape=\cd@bshape, inner sep=\cd@bsep] at (\cd@cx,\cd@cy)}%
+    \cd@tmp {\phantom{\cd@textbox{\cd@tw}{\centering}{#2}}};
+  \fi
+  \def\cd@t{thought}\ifx\cd@t@type\cd@t\else
+  \def\cd@t{radio}\ifx\cd@t@type\cd@t\else
+    \ifx\cd@tailx\@empty\else \cd@tailpath{fill=white}\fi
+  \fi\fi
+  \edef\cd@tmp{\noexpand\node[fill=white, shape=\cd@bshape,
+    inner sep=\cd@bsep] at (\cd@cx,\cd@cy)}%
+  \cd@tmp {\cd@textbox{\cd@tw}{\centering}{#2}};
+  \def\cd@t{whisper}\ifx\cd@t@type\cd@t
+    \edef\cd@tmp{\noexpand\node[draw=black, line width=0.9pt, \cd@bstyle,
+      shape=\cd@bshape, inner sep=\cd@bsep] at (\cd@cx,\cd@cy)}%
+    \cd@tmp {\phantom{\cd@textbox{\cd@tw}{\centering}{#2}}};
+  \fi
+  % draft label
+  \cd@textlabel{cd-b-\the\cd@nballoon}{%
+    \cd@ifblank{#1}{}{\cd@ifentry{character}{#1}{\cd@field{character}{#1}{short}}%
+      {\cd@undefined{character}{#1}}~\textperiodcentered~}\the\cd@ntext}%
+  \endgroup}
+\def\cd@unpackhead#1#2#3{\def\cd@tailx{#1}\def\cd@taily{#2}\def\cd@tailr{#3}}
+% tail towards a side of the panel, or towards a point {x,y}
+\newcommand\cd@tailtoedge{%
+  \def\cd@tailr{0pt}%
+  \def\cd@t{left}\ifx\cd@t@tail\cd@t
+    \edef\cd@tailx{\cd@bx}\edef\cd@taily{\cd@cy}\else
+  \def\cd@t{right}\ifx\cd@t@tail\cd@t
+    \pgfmathsetlengthmacro\cd@tailx{\cd@bx+\cd@bw}\edef\cd@taily{\cd@cy}\else
+  \def\cd@t{top}\ifx\cd@t@tail\cd@t
+    \edef\cd@tailx{\cd@cx}\pgfmathsetlengthmacro\cd@taily{\cd@by+\cd@bh}\else
+  \def\cd@t{bottom}\ifx\cd@t@tail\cd@t
+    \edef\cd@tailx{\cd@cx}\edef\cd@taily{\cd@by}\else
+    % a point in the panel
+    \let\cd@i@at\cd@t@tail \cd@pat{}{0.5,0.5}%
+    \let\cd@tailx\cd@px \let\cd@taily\cd@py
+  \fi\fi\fi\fi}
+% the tail: a triangle from the balloon border towards the target
+\newcommand\cd@tailpath[1]{%
+  \pgfmathsetmacro\cd@ang{atan2(\cd@taily-\cd@cy,\cd@tailx-\cd@cx)}%
+  \path (cd-b-\the\cd@nballoon.\cd@ang) coordinate (cd-tb);
+  \pgfmathsetmacro\cd@dist{veclen(\cd@tailx-\cd@cx,\cd@taily-\cd@cy)}%
+  \pgfmathsetmacro\cd@stop{max(0, 1-(1.4*\cd@tailr+1mm)/max(\cd@dist,1pt))}%
+  \coordinate (cd-tt) at ($(\cd@cx,\cd@cy)!\cd@stop!(\cd@tailx,\cd@taily)$);
+  \path[#1] ($(\cd@cx,\cd@cy)!0.75!(cd-b-\the\cd@nballoon.\cd@ang-14)$)
+    -- (cd-tt) -- ($(\cd@cx,\cd@cy)!0.75!(cd-b-\the\cd@nballoon.\cd@ang+6)$)
+    -- cycle;}
+% thought: small bubbles towards the target
+\newcommand\cd@thoughttail{%
+  \ifx\cd@tailx\@empty\else
+    \pgfmathsetmacro\cd@ang{atan2(\cd@taily-\cd@cy,\cd@tailx-\cd@cx)}%
+    \pgfmathsetmacro\cd@dist{veclen(\cd@tailx-\cd@cx,\cd@taily-\cd@cy)}%
+    \pgfmathsetmacro\cd@stop{max(0, 1-(1.4*\cd@tailr+1mm)/max(\cd@dist,1pt))}%
+    \coordinate (cd-tt) at ($(\cd@cx,\cd@cy)!\cd@stop!(\cd@tailx,\cd@taily)$);
+    \coordinate (cd-tb) at (cd-b-\the\cd@nballoon.\cd@ang);
+    \foreach \cd@f/\cd@r in {0.25/1.4mm, 0.6/1mm, 0.9/0.7mm}
+      \filldraw[draw=black, fill=white, line width=0.8pt]
+        ($(cd-tb)!\cd@f!(cd-tt)$) circle (\cd@r);
+  \fi}
+% radio: a zig-zag tail
+\newcommand\cd@radiotail{%
+  \ifx\cd@tailx\@empty\else
+    \pgfmathsetmacro\cd@ang{atan2(\cd@taily-\cd@cy,\cd@tailx-\cd@cx)}%
+    \pgfmathsetmacro\cd@dist{veclen(\cd@tailx-\cd@cx,\cd@taily-\cd@cy)}%
+    \pgfmathsetmacro\cd@stop{max(0, 1-(1.4*\cd@tailr+1mm)/max(\cd@dist,1pt))}%
+    \coordinate (cd-tt) at ($(\cd@cx,\cd@cy)!\cd@stop!(\cd@tailx,\cd@taily)$);
+    \coordinate (cd-tb) at (cd-b-\the\cd@nballoon.\cd@ang);
+    \draw[line width=0.9pt, line join=miter]
+      (cd-tb) -- ($(cd-tb)!0.33!(cd-tt)+(\cd@ang+90:1.5mm)$)
+      -- ($(cd-tb)!0.66!(cd-tt)+(\cd@ang-90:1.5mm)$) -- (cd-tt);
+  \fi}
+
+%% ---- Sound effects and signs -------------------------------------
+\newcommand\cd@drawsfx[2]{% #1 text, #2 options
+  \begingroup
+  \cd@text@defaults \pgfkeys{/comicdesign/text/.cd,#2}%
+  \ifx\cd@t@size\@empty \def\cd@t@size{24pt}\fi
+  \ifx\cd@t@color\@empty \def\cd@t@color{red!80!black}\fi
+  \let\cd@i@at\cd@t@at \cd@pat{}{0.5,0.5}%
+  \contourlength{0.12\dimexpr\cd@t@size\relax}%
+  \node[rotate=\cd@t@rotate, inner sep=0pt] at (\cd@px,\cd@py)
+    {\fontsize{\cd@t@size}{\cd@t@size}\cd@sfxfontcmd
+     \contour{black}{\textcolor{\cd@t@color}{\cd@lettercase{#1}}}};
+  \endgroup}
+
+\newcommand\cd@drawsign[2]{% #1 text, #2 options
+  \begingroup
+  \cd@text@defaults \pgfkeys{/comicdesign/text/.cd,#2}%
+  \ifx\cd@t@size\@empty \def\cd@t@size{9pt}\fi
+  \ifx\cd@t@color\@empty \def\cd@t@color{black!80}\fi
+  \let\cd@i@at\cd@t@at \cd@pat{}{0.5,0.5}%
+  \node[rotate=\cd@t@rotate, inner sep=1pt, text=\cd@t@color]
+    (cd-sign) at (\cd@px,\cd@py)
+    {\fontsize{\cd@t@size}{1.2\dimexpr\cd@t@size\relax}\selectfont\sffamily #1};
+  \ifcd@opt@draft
+    \draw[cd@labelcolor, densely dotted, line width=0.4pt]
+      (cd-sign.south west) rectangle (cd-sign.north east);
+    \node[cd text label, anchor=north west] at (cd-sign.south west) {sign};
+  \fi
+  \endgroup}
+
+%% ---- User commands (inside a panel) --------------------------------
+\newcommand\cd@totext[1]{\g@addto@macro\cd@textlayer{#1}}
+\NewDocumentCommand\balloon{m +m O{}}{\cd@totext{\cd@drawballoon{#1}{#2}{#3}}}
+\NewDocumentCommand\narration{+m O{}}{\cd@totext{\cd@drawcaption{#1}{#2}}}
+\NewDocumentCommand\sfx{m O{}}{\cd@totext{\cd@drawsfx{#1}{#2}}}
+\NewDocumentCommand\sign{m O{}}{\cd@drawsign{#1}{#2}}
+% \caption is the comic caption, unless the class option caption=narration
+\def\cd@tmp{narration}\edef\cd@tmpb{\cd@opt@caption}
+\ifx\cd@tmp\cd@tmpb\else
+  \RenewDocumentCommand\caption{+m O{}}{\narration{#1}[#2]}
+\fi
 
 %% ------------------------------------------------------------------
 %% Draft decorations

@@ -1,0 +1,55 @@
+\documentclass[draft, format=a4]{comicdesign}
+
+\comicsetup{grid=3x4, gutter=4mm, margin=12mm}
+
+\defcharacter{ald}{name=Aldric, short=AL}
+\defcharacter{mira}{name=Mira, short=MI}
+\deflocation{tavern}{name=Elfsong Tavern}
+\deftime{night}{name=Night, background=blue!8}
+
+\begin{document}
+
+\scene{tavern}{night}
+\begin{comicpage}[layout={2,1,2}, row heights={1,1.2,1}]
+
+  % 1. caption + speech balloon
+  \begin{panel}
+    \caption{Baldur's Gate. Three days later.}
+    \character{ald}[at={0.3,0.98}, height=0.6, pose=seated, facing=right]
+    \balloon{ald}{Where is she? She said midnight.}[at={0.62,0.45}]
+  \end{panel}
+
+  % 2. thought, whisper
+  \begin{panel}
+    \character{mira}[at={0.7,0.98}, height=0.75, facing=left]
+    \balloon{mira}{He hasn't seen me yet.}[type=thought, at={0.3,0.3}]
+    \balloon{mira}{Aldric...}[type=whisper, at={0.3,0.7}]
+  \end{panel}
+
+  % 3. automatic placement, continued balloon, shout, sfx
+  \begin{panel}
+    \character{ald}[at={0.2,0.98}, height=0.8, facing=right]
+    \character{mira}[at={0.8,0.98}, height=0.75, facing=left]
+    \balloon{ald}{Mira! By the gods, you're late.}
+    \balloon{mira}{I had company.}
+    \balloon{mira}{They're right behind me.}[continue]
+    \balloon{ald}{What?!}[type=shout, at={0.5,0.6}]
+    \sfx{Crash!}[at={0.5,0.88}, rotate=-8, size=30pt]
+  \end{panel}
+
+  % 4. off-panel voice, sign, straddling caption
+  \begin{panel}
+    \caption{Meanwhile, at the door...}[pos=top-left, straddle]
+    \sign{THE ELFSONG}[at={0.5,0.3}, rotate=3, size=12pt]
+    \balloon{}{Open up! City Watch!}[type=off, tail=right, at={0.4,0.62}]
+  \end{panel}
+
+  % 5. radio voice, bottom caption
+  \begin{panel}
+    \balloon{}{All units, report to the docks.}[type=radio, tail={0.95,0.95}, at={0.45,0.35}]
+    \caption{The message reached every post in the city.}[pos=bottom-right]
+  \end{panel}
+
+\end{comicpage}
+
+\end{document}
