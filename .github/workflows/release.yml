@@ -1,0 +1,109 @@
+# Release workflow: when a GitHub release is published,
+#  1. check that the tag matches the version in comicdesign.cls,
+#  2. compile examples and manuals, build the CTAN archive,
+#  3. attach the archive to the GitHub release,
+#  4. validate and upload the archive to CTAN.
+#
+# Required repository settings (Settings > Secrets and variables > Actions):
+#   secret   CTAN_EMAIL   e-mail address of the uploader, used by CTAN
+#
+# Tag convention: v<version>, e.g. v0.1 for \ProvidesClass{...}[... v0.1 ...]
+
+name: Release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:        # manual run: build and validate only, no upload
+
+permissions:
+  contents: write           # needed to attach the archive to the release
+
+env:
+  PKG: comicdesign
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Read version from the class
+        id: version
+        run: |
+          VERSION=$(bash build.sh version)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Class version: $VERSION"
+
+      - name: Check that the tag matches the version
+        if: github.event_name == 'release'
+        run: |
+          TAG="${{ github.event.release.tag_name }}"
+          if [ "$TAG" != "v${{ steps.version.outputs.version }}" ]; then
+            echo "Tag $TAG does not match class version v${{ steps.version.outputs.version }}" >&2
+            exit 1
+          fi
+
+      - name: Compile and build the CTAN archive (full TeX Live)
+        uses: xu-cheng/texlive-action@v2
+        with:
+          scheme: full
+          run: |
+            apk add bash zip
+            bash build.sh ctan
+
+      - name: Attach the archive to the GitHub release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "${{ github.event.release.tag_name }}" \
+            "dist/${PKG}-${{ steps.version.outputs.version }}.zip" --clobber
+
+      - name: Is the package already on CTAN?
+        id: ctan
+        run: |
+          CODE=$(curl -s -o /dev/null -w '%{http_code}' "https://ctan.org/json/2.0/pkg/${PKG}")
+          if [ "$CODE" = "200" ]; then echo "update=true" >> "$GITHUB_OUTPUT"
+          else echo "update=false" >> "$GITHUB_OUTPUT"; fi
+          echo "HTTP $CODE"
+
+      - name: Validate (and, for a release, upload) on CTAN
+        env:
+          CTAN_EMAIL: ${{ secrets.CTAN_EMAIL }}
+          ANNOUNCEMENT: ${{ github.event.release.body }}
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          submit() {
+            curl -s -w '\nHTTP %{http_code}\n' "https://www.ctan.org/submit/$1" \
+              --form-string "pkg=${PKG}" \
+              --form-string "version=${VERSION}" \
+              --form-string "author=Enrico Daga" \
+              --form-string "uploader=Enrico Daga" \
+              --form-string "email=${CTAN_EMAIL}" \
+              --form-string "update=${{ steps.ctan.outputs.update }}" \
+              --form-string "ctanPath=/macros/latex/contrib/${PKG}" \
+              --form-string "license=lppl1.3c" \
+              --form-string "summary=A LaTeX class for laid-out comic treatments" \
+              --form-string "description=comicdesign is a LaTeX class for writing the treatment of a comic directly as a laid-out page: grid, panels, schematic characters, props, captions, balloons and sound effects. The same source produces a draft for the artist and a final version; the class also prints a compendium of characters, props, locations and times, and a script derived from the pages." \
+              --form-string "repository=${{ github.server_url }}/${{ github.repository }}" \
+              --form-string "bugtracker=${{ github.server_url }}/${{ github.repository }}/issues" \
+              --form-string "announcement=${ANNOUNCEMENT}" \
+              -F "file=@dist/${PKG}-${VERSION}.zip" | tee "ctan-$1.txt"
+            grep -q '^HTTP 200' "ctan-$1.txt"
+          }
+          echo "--- validate"
+          submit validate
+          if [ "${{ github.event_name }}" = "release" ]; then
+            echo "--- upload"
+            submit upload
+          else
+            echo "Manual run: validation only, nothing uploaded."
+          fi
+
+      - name: Keep the archive as a workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ctan-archive
+          path: dist/*.zip
