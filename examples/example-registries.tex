@@ -1,0 +1,39 @@
+\documentclass[draft, format=a4]{comicdesign}
+
+\comicsetup{grid=3x4, gutter=4mm, margin=12mm}
+
+% --- Registries --------------------------------------------------------
+\defcharacter{ald}{name=Aldric, short=AL}
+\defcharacter{mira}{name=Mira, short=MI, color=red!75!black, mark=star}
+\defcharacter{tor}{name=Torvald the Grey}
+\defprop{crown}{name=The Iron Crown, short=CR}
+\deflocation{tavern}{name=Elfsong Tavern,
+  description={Ground floor, bar on the left, fireplace at the back.}}
+\deflocation{docks}{name=The Docks,
+  description={Wet planks, ropes, a fog bank over the river.}}
+\deftime{night}{name=Night, description={Rain, candlelight.},
+  background=blue!12}
+\deftime{dawn}{name=Dawn, description={Cold light, mist.},
+  background=orange!10}
+
+\begin{document}
+
+\scene{tavern}{night}
+\begin{comicpage}[layout={2,1,2}]
+  \begin{panel}\end{panel}                       % Elfsong Tavern · Night
+  \begin{panel}\end{panel}
+  \begin{panel}[time=dawn]\end{panel}             % flash-forward
+  \begin{panel}\end{panel}                        % back to Night
+  \begin{panel}[background=white]\end{panel}      % forced white
+\end{comicpage}
+
+\scene{docks}{dawn}
+\begin{comicpage}[layout={1,2}]
+  \begin{panel}\end{panel}
+  \begin{panel}[location=sewers]\end{panel}       % undefined key
+  \begin{panel}[transparent]\end{panel}
+\end{comicpage}
+
+\printcompendium
+
+\end{document}

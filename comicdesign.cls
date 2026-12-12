@@ -23,7 +23,7 @@
 \RequirePackage{iftex}
 \RequirePackage{geometry}
 \RequirePackage{tikz}
-\usetikzlibrary{calc}
+\usetikzlibrary{calc, shapes.geometric, shapes.misc}
 
 % Unicode engine (LuaLaTeX/XeLaTeX): used in later steps for OpenType fonts.
 \newif\ifcd@unicode
@@ -83,7 +83,6 @@
 }
 \pagestyle{empty}
 \setlength\parindent{0pt}
-\setlength\topskip{0pt}
 
 %% ------------------------------------------------------------------
 %% Draft colours
@@ -223,6 +222,118 @@
 \newcount\cd@nrows \newcount\cd@k \newcount\cd@row \newcount\cd@i
 
 %% ------------------------------------------------------------------
+%% Registries: characters, props, locations, times
+%% ------------------------------------------------------------------
+\pgfkeys{
+  /comicdesign/entry/.is family, /comicdesign/entry,
+  name/.store in        = \cd@e@name,
+  short/.store in       = \cd@e@short,
+  color/.store in       = \cd@e@color,
+  mark/.store in        = \cd@e@mark,
+  description/.store in = \cd@e@description,
+  background/.store in  = \cd@e@background,
+}
+
+% Marks: drawn as TikZ nodes
+\tikzset{
+  cd mark/circle/.style   = {circle},
+  cd mark/square/.style   = {rectangle},
+  cd mark/triangle/.style = {regular polygon, regular polygon sides=3},
+  cd mark/diamond/.style  = {diamond},
+  cd mark/star/.style     = {star, star points=5, star point ratio=2.2},
+  cd mark/cross/.style    = {cross out, fill=none},
+}
+
+\ExplSyntaxOn
+\clist_const:Nn \c__cd_palette_clist
+  { blue!70!black, red!75!black, green!50!black, orange!90!black,
+    violet!80!black, teal, brown, magenta!70!black, olive, cyan!60!black }
+\clist_const:Nn \c__cd_marks_clist
+  { circle, square, triangle, diamond, star, cross }
+\seq_new:N \g__cd_character_seq
+\seq_new:N \g__cd_prop_seq
+\seq_new:N \g__cd_location_seq
+\seq_new:N \g__cd_time_seq
+% characters and props share colours and marks, so they never coincide
+\int_new:N \g__cd_mark_int
+\prg_new_conditional:Npnn \__cd_if_marked:n #1 { TF, T }
+  {
+    \bool_lazy_or:nnTF { \str_if_eq_p:nn {#1} {character} }
+      { \str_if_eq_p:nn {#1} {prop} } { \prg_return_true: } { \prg_return_false: }
+  }
+
+% #1 type, #2 key, #3 options
+\cs_new_protected:Npn \cd@defentry #1 #2 #3
+  {
+    \cs_if_exist:cTF { cd@reg@#1@#2@name }
+      { \ClassWarning{comicdesign}{#1~`#2'~redefined} }
+      {
+        \seq_gput_right:cn { g__cd_#1_seq } {#2}
+        \__cd_if_marked:nT {#1} { \int_gincr:N \g__cd_mark_int }
+      }
+    \group_begin:
+      \def\cd@e@name{#2}\def\cd@e@short{#2}\def\cd@e@color{}\def\cd@e@mark{}
+      \def\cd@e@description{}\def\cd@e@background{}
+      \pgfkeys{/comicdesign/entry/.cd,#3}
+      \__cd_if_marked:nT {#1}
+        {
+          \tl_if_empty:NT \cd@e@color
+            {
+              \edef\cd@e@color{ \clist_item:Nn \c__cd_palette_clist
+                { \int_mod:nn { \g__cd_mark_int - 1 } { 10 } + 1 } }
+            }
+          \tl_if_empty:NT \cd@e@mark
+            {
+              \edef\cd@e@mark{ \clist_item:Nn \c__cd_marks_clist
+                { \int_mod:nn { \g__cd_mark_int - 1 } { 6 } + 1 } }
+            }
+        }
+      \clist_map_inline:nn { name, short, color, mark, description, background }
+        { \cs_gset_eq:cc { cd@reg@#1@#2@##1 } { cd@e@##1 } }
+    \group_end:
+  }
+\cs_new_protected:Npn \cd@mapentries #1 #2 { \seq_map_inline:cn { g__cd_#1_seq } {#2} }
+\cs_new:Npn \cd@ifentry #1 #2
+  { \cs_if_exist:cTF { cd@reg@#1@#2@name } }
+\cs_new:Npn \cd@field #1 #2 #3 { \use:c { cd@reg@#1@#2@#3 } }
+\ExplSyntaxOff
+
+\newcommand\defcharacter[2]{\cd@defentry{character}{#1}{#2}}
+\newcommand\defprop[2]{\cd@defentry{prop}{#1}{#2}}
+\newcommand\deflocation[2]{\cd@defentry{location}{#1}{#2}}
+\newcommand\deftime[2]{\cd@defentry{time}{#1}{#2}}
+
+% \cd@show{type}{key}{field}: the field, or a red ?key? with a warning
+\newcommand\cd@undefined[2]{%
+  \ClassWarning{comicdesign}{Undefined #1 `#2'}%
+  \textcolor{red}{?#2?}}
+\newcommand\cd@show[3]{%
+  \cd@ifentry{#1}{#2}{\cd@field{#1}{#2}{#3}}{\cd@undefined{#1}{#2}}}
+
+% \cd@markpic{mark}{colour}{size}: the mark as an inline picture
+\newcommand\cd@marknode[3]{%
+  \ifcsname pgfk@/tikz/cd mark/#1/.@cmd\endcsname
+    \def\cd@m{#1}\else \def\cd@m{circle}\fi
+  \node[cd mark/\cd@m, draw=#2, fill=#2!25, line width=0.8pt,
+        minimum size=#3, inner sep=0pt]}
+\newcommand\cd@markpic[3]{%
+  \tikz[baseline=-0.6ex]{\cd@marknode{#1}{#2}{#3} at (0,0) {};}}
+
+%% ------------------------------------------------------------------
+%% Scenes
+%% ------------------------------------------------------------------
+\gdef\cd@curloc{}\gdef\cd@curtime{}
+\gdef\cd@lastloc{}\gdef\cd@lasttime{}
+% \scene{location}{time}: valid until the next \scene
+\newcommand\scene[2]{%
+  \gdef\cd@curloc{#1}\gdef\cd@curtime{#2}%
+  \ifx\cd@curloc\@empty\else
+    \cd@ifentry{location}{#1}{}{\ClassWarning{comicdesign}{Undefined location `#1'}}\fi
+  \ifx\cd@curtime\@empty\else
+    \cd@ifentry{time}{#2}{}{\ClassWarning{comicdesign}{Undefined time `#2'}}\fi
+}
+
+%% ------------------------------------------------------------------
 %% Panel keys
 %% ------------------------------------------------------------------
 \newif\ifcd@p@float \newif\ifcd@p@fullpage \newif\ifcd@p@transparent
@@ -248,6 +359,9 @@
   z/.code             = {\def\cd@p@z{#1}\def\cd@p@zgiven{1}},
   read/.store in      = \cd@p@read,
   rotate/.store in    = \cd@p@rotate,
+  location/.store in  = \cd@p@loc,
+  time/.store in      = \cd@p@time,
+  background/.store in = \cd@p@background,
 }
 \newcommand\cd@panel@defaults{%
   \def\cd@p@id{}\def\cd@p@at{}\def\cd@p@size{}\def\cd@p@cells{}%
@@ -257,6 +371,7 @@
   \cd@p@floatfalse \cd@p@fullpagefalse \cd@p@transparentfalse
   \def\cd@p@bleed{}\def\cd@p@z{0}\def\cd@p@zgiven{0}%
   \def\cd@p@read{}\def\cd@p@rotate{0}%
+  \let\cd@p@loc\relax \let\cd@p@time\relax \def\cd@p@background{}%
 }
 
 %% ------------------------------------------------------------------
@@ -304,6 +419,17 @@
     \ifx\cd@p@read\@empty \edef\cd@p@read{\the\cd@npanels}\fi
     \expandafter\xdef\csname cd@panel@id@\the\cd@gpanel\endcsname{\cd@p@id}%
     \expandafter\xdef\csname cd@panel@read@\the\cd@gpanel\endcsname{\cd@p@read}%
+    % location and time: inherited from the current scene
+    \ifx\cd@p@loc\relax \let\cd@p@loc\cd@curloc \fi
+    \ifx\cd@p@time\relax \let\cd@p@time\cd@curtime \fi
+    \expandafter\xdef\csname cd@panel@loc@\the\cd@gpanel\endcsname{\cd@p@loc}%
+    \expandafter\xdef\csname cd@panel@time@\the\cd@gpanel\endcsname{\cd@p@time}%
+    % show the scene label only when location or time change
+    \def\cd@flag{0}%
+    \ifx\cd@p@loc\cd@lastloc\else \def\cd@flag{1}\fi
+    \ifx\cd@p@time\cd@lasttime\else \def\cd@flag{1}\fi
+    \expandafter\xdef\csname cd@panel@scenelabel@\the\cd@gpanel\endcsname{\cd@flag}%
+    \global\let\cd@lastloc\cd@p@loc \global\let\cd@lasttime\cd@p@time
   \endgroup
   \expandafter\gdef\csname cd@panel@opts@\the\cd@gpanel\endcsname{#1}%
   \expandafter\gdef\csname cd@panel@body@\the\cd@gpanel\endcsname{#2}%
@@ -399,7 +525,17 @@
   % ---- draw
   \begin{scope}[rotate around={\cd@p@rotate:(\cd@mx,\cd@my)}]
     \ifcd@p@transparent\else
-      \edef\cd@tmp{\noexpand\fill[white] \cd@shapepath;}\cd@tmp
+      % background: panel key, else the time's background, else white
+      \edef\cd@ptime{\csname cd@panel@time@#1\endcsname}%
+      \ifx\cd@p@background\@empty
+        \def\cd@p@background{white}%
+        \ifx\cd@ptime\@empty\else
+          \cd@ifentry{time}{\cd@ptime}{%
+            \edef\cd@tmp{\cd@field{time}{\cd@ptime}{background}}%
+            \ifx\cd@tmp\@empty\else \let\cd@p@background\cd@tmp \fi}{}%
+        \fi
+      \fi
+      \edef\cd@tmp{\noexpand\fill[\cd@p@background] \cd@shapepath;}\cd@tmp
     \fi
     % panel coordinates for the content (bounding box of the panel)
     \coordinate (panel-sw) at (\cd@bx,\cd@by);
@@ -411,14 +547,31 @@
     \edef\cd@tmp{\noexpand\path[cd frame/\cd@p@frame] \cd@shapepath;}\cd@tmp
     \ifcd@opt@draft
       \node[anchor=north west, inner sep=1.5pt, fill=white, fill opacity=0.7,
-            text opacity=1, text=cd@labelcolor, font=\sffamily\tiny]
+            text opacity=1, text=cd@labelcolor, font=\sffamily\tiny,
+            align=left]
         at (\cd@bx,\cd@yt)
         {\csname cd@panel@id@#1\endcsname\
-         \textperiodcentered\ \csname cd@panel@read@#1\endcsname};
+         \textperiodcentered\ \csname cd@panel@read@#1\endcsname
+         \cd@scenelabel{#1}};
     \fi
   \end{scope}
   \endgroup
 }
+% second line of the draft label: "Location · Time"
+\newcommand\cd@scenelabel[1]{%
+  \if1\csname cd@panel@scenelabel@#1\endcsname
+    \edef\cd@tmp{\noexpand\cd@scenelabel@
+      {\csname cd@panel@loc@#1\endcsname}{\csname cd@panel@time@#1\endcsname}}%
+    \cd@tmp
+  \fi}
+\newcommand\cd@ifblank[1]{\if\relax\detokenize{#1}\relax
+  \expandafter\@firstoftwo\else\expandafter\@secondoftwo\fi}
+\newcommand\cd@scenelabel@[2]{%
+  \cd@ifblank{#1#2}{}{%
+    \\%
+    \cd@ifblank{#1}{}{\cd@show{location}{#1}{name}}%
+    \cd@ifblank{#1}{}{\cd@ifblank{#2}{}{~\textperiodcentered~}}%
+    \cd@ifblank{#2}{}{\cd@show{time}{#2}{name}}}}
 % polygon point "(x,y)", fractions of the box, y from the top
 \def\cd@polypoint(#1,#2){%
   \cd@len\cd@dx{#1}{\cd@bw}\cd@len\cd@dy{#2}{\cd@bh}%
@@ -459,6 +612,57 @@
     \draw[cd@trimcolor, dash pattern=on 6pt off 3pt, line width=0.4pt]
       (\cd@bleed+\cd@paperw,0) -- ++(0,\cd@totalh);
   \fi
+}
+
+%% ------------------------------------------------------------------
+%% The compendium: reference pages for the artist
+%% ------------------------------------------------------------------
+\newcommand\cd@comp@heading[1]{%
+  \par\bigskip{\sffamily\large\bfseries #1}\par\smallskip}
+\newcommand\cd@comp@entry[2]{% #1 type, #2 key
+  \noindent\hangindent=8mm\hangafter=1
+  \ifx\cd@comp@withmark\@empty
+    \makebox[8mm][l]{\cd@comp@swatch{#1}{#2}}%
+  \else
+    \makebox[8mm][l]{\cd@markpic{\cd@field{#1}{#2}{mark}}%
+      {\cd@field{#1}{#2}{color}}{3mm}}%
+  \fi
+  \textbf{\cd@field{#1}{#2}{name}}%
+  \quad{\small\ttfamily #2}%
+  \ifx\cd@comp@withmark\@empty\else
+    \quad{\small\sffamily [\cd@field{#1}{#2}{short}]}\fi
+  \edef\cd@tmp{\cd@field{#1}{#2}{description}}%
+  \ifx\cd@tmp\@empty\else\newline \cd@field{#1}{#2}{description}\fi
+  \par\smallskip}
+\newcommand\cd@comp@swatch[2]{%
+  \edef\cd@tmp{\cd@field{#1}{#2}{background}}%
+  \ifx\cd@tmp\@empty\else
+    \tikz[baseline=-0.6ex]\fill[\cd@tmp, draw=black!40] (-1.5mm,-1.5mm)
+      rectangle (1.5mm,1.5mm);\fi}
+\newcommand\cd@comp@section[3]{% #1 type, #2 title, #3 with mark (1) or not
+  \cd@ifanyentry{#1}{%
+    \cd@comp@heading{#2}%
+    \if1#3\def\cd@comp@withmark{x}\else\def\cd@comp@withmark{}\fi
+    \cd@mapentries{#1}{\cd@comp@entry{#1}{##1}}}{}}
+\ExplSyntaxOn
+\cs_new:Npn \cd@ifanyentry #1
+  { \seq_if_empty:cTF { g__cd_#1_seq } { \use_ii:nn } { \use_i:nn } }
+\ExplSyntaxOff
+
+% \printcompendium[title]
+\NewDocumentCommand\printcompendium{O{Compendium}}{%
+  \clearpage
+  \pgfmathsetlengthmacro\cd@cm{\cd@bleed+20mm}%
+  \newgeometry{margin=\cd@cm}%
+  \begingroup
+  \raggedright
+  {\sffamily\LARGE\bfseries #1\par}\medskip
+  \cd@comp@section{character}{Characters}{1}%
+  \cd@comp@section{prop}{Props}{1}%
+  \cd@comp@section{location}{Locations}{0}%
+  \cd@comp@section{time}{Times}{0}%
+  \par\endgroup
+  \restoregeometry
 }
 
 %% ------------------------------------------------------------------
