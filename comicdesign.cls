@@ -314,7 +314,8 @@
 \newcommand\cd@marknode[3]{%
   \ifcsname pgfk@/tikz/cd mark/#1/.@cmd\endcsname
     \def\cd@m{#1}\else \def\cd@m{circle}\fi
-  \node[cd mark/\cd@m, draw=#2, fill=#2!25, line width=0.8pt,
+  \colorlet{cd@mc}{#2}%
+  \node[cd mark/\cd@m, draw=cd@mc, fill=cd@mc!25, line width=0.8pt,
         minimum size=#3, inner sep=0pt]}
 \newcommand\cd@markpic[3]{%
   \tikz[baseline=-0.6ex]{\cd@marknode{#1}{#2}{#3} at (0,0) {};}}
@@ -542,9 +543,13 @@
     \coordinate (panel-ne) at (\cd@xr,\cd@yt);
     \begin{scope}
       \edef\cd@tmp{\noexpand\clip \cd@shapepath;}\cd@tmp
+      \gdef\cd@breakouts{}%
       \csname cd@panel@body@#1\endcsname
     \end{scope}
     \edef\cd@tmp{\noexpand\path[cd frame/\cd@p@frame] \cd@shapepath;}\cd@tmp
+    % items that break out of the frame
+    \cd@breakouts
+    \gdef\cd@breakouts{}%
     \ifcd@opt@draft
       \node[anchor=north west, inner sep=1.5pt, fill=white, fill opacity=0.7,
             text opacity=1, text=cd@labelcolor, font=\sffamily\tiny,
@@ -577,6 +582,241 @@
   \cd@len\cd@dx{#1}{\cd@bw}\cd@len\cd@dy{#2}{\cd@bh}%
   \pgfmathsetlengthmacro\cd@cx{\cd@bx+\cd@dx}%
   \pgfmathsetlengthmacro\cd@cy{\cd@by+\cd@bh-\cd@dy}}
+%% ------------------------------------------------------------------
+%% Panel contents: characters, props, details, elements
+%% Coordinates inside a panel: x to the right, y downwards, from the
+%% top-left corner of the panel box; plain numbers are fractions of the
+%% panel width/height, values with units are lengths.
+%% ------------------------------------------------------------------
+\newif\ifcd@i@breakout
+\pgfkeys{
+  /comicdesign/item/.is family, /comicdesign/item,
+  at/.store in      = \cd@i@at,
+  height/.store in  = \cd@i@height,
+  size/.store in    = \cd@i@size,
+  framing/.store in = \cd@i@framing,
+  pose/.store in    = \cd@i@pose,
+  facing/.store in  = \cd@i@facing,
+  breakout/.code    = {\cd@i@breakouttrue},
+}
+\newcommand\cd@item@defaults{%
+  \def\cd@i@at{}\def\cd@i@height{0.6}\def\cd@i@size{}%
+  \def\cd@i@framing{full}\def\cd@i@pose{standing}\def\cd@i@facing{front}%
+  \cd@i@breakoutfalse}
+
+% \cd@ppos{x}{y}: point in the panel -> \cd@px \cd@py (TikZ coordinates)
+\newcommand\cd@ppos[2]{%
+  \cd@len\cd@tmpx{#1}{\cd@bw}\cd@len\cd@tmpy{#2}{\cd@bh}%
+  \pgfmathsetlengthmacro\cd@px{\cd@bx+\cd@tmpx}%
+  \pgfmathsetlengthmacro\cd@py{\cd@by+\cd@bh-\cd@tmpy}}
+% \cd@pat{value}{default}: parse an "at" pair (or the default)
+\newcommand\cd@pat[2]{%
+  \ifx\cd@i@at\@empty \def\cd@i@at{#2}\fi
+  \expandafter\cd@splitpair\cd@i@at\@nil
+  \cd@ppos{\cd@first}{\cd@second}}
+% \cd@psize{default}: parse "size" (w,h) -> \cd@sw \cd@sh
+\newcommand\cd@psize[1]{%
+  \ifx\cd@i@size\@empty \def\cd@i@size{#1}\fi
+  \expandafter\cd@splitpair\cd@i@size\@nil
+  \cd@len\cd@sw{\cd@first}{\cd@bw}\cd@len\cd@sh{\cd@second}{\cd@bh}}
+
+% Breakout items are collected and drawn after the frame, unclipped.
+\gdef\cd@breakouts{}
+\newif\ifcd@isbreakout
+% \cd@dispatch{drawing command with its arguments}{options}
+\newcommand\cd@dispatch[2]{%
+  \begingroup
+    \cd@item@defaults \pgfkeys{/comicdesign/item/.cd,#2}%
+    \ifcd@i@breakout \global\cd@isbreakouttrue \else \global\cd@isbreakoutfalse \fi
+  \endgroup
+  \ifcd@isbreakout \g@addto@macro\cd@breakouts{#1}\else #1\fi}
+
+% entry fields with fallback for undefined keys
+\newif\ifcd@showlabel
+\newcommand\cd@entrystyle[2]{% #1 type, #2 key -> \cd@ecolor \cd@emark \cd@eshort
+  % labels: in draft, or always when the key is undefined
+  \ifcd@opt@draft \cd@showlabeltrue \else \cd@showlabelfalse \fi
+  \cd@ifentry{#1}{#2}{%
+    \edef\cd@ecolor{\cd@field{#1}{#2}{color}}%
+    \edef\cd@emark{\cd@field{#1}{#2}{mark}}%
+    \def\cd@eshort{\cd@field{#1}{#2}{short}}%
+    \ifx\cd@ecolor\@empty \def\cd@ecolor{black!60}\fi
+    \ifx\cd@emark\@empty \def\cd@emark{circle}\fi
+  }{%
+    \def\cd@ecolor{black!50}\def\cd@emark{circle}%
+    \def\cd@eshort{\cd@undefined{#1}{#2}}\cd@showlabeltrue
+  }%
+  % a named colour, so that tints like cd@ec!40 always work
+  \colorlet{cd@ec}{\cd@ecolor}\def\cd@ecolor{cd@ec}}
+
+% draft label
+\tikzset{cd item label/.style={font=\sffamily\tiny, inner sep=1pt,
+  fill=white, fill opacity=0.7, text opacity=1, text=black!70}}
+
+%% ---- Character figures -------------------------------------------
+% Poses: points in figure units (height of a standing figure = 1),
+% origin on the ground, facing right.
+%   head, shoulders, hips, hand1, hand2, knee1, foot1, knee2, foot2
+\newcommand\cd@pose[2]{\expandafter\def\csname cd@pose@#1\endcsname{#2}}
+\cd@pose{standing}{\def\cd@P{
+  {0,0.89}{0,0.77}{0,0.48}{0.13,0.50}{-0.13,0.50}%
+  {0.05,0.25}{0.06,0}{-0.05,0.25}{-0.06,0}}\def\cd@seat{0}}
+\cd@pose{walking}{\def\cd@P{
+  {0.02,0.88}{0.01,0.76}{0,0.47}{0.14,0.52}{-0.12,0.50}%
+  {0.08,0.25}{0.15,0}{-0.04,0.24}{-0.12,0.02}}\def\cd@seat{0}}
+\cd@pose{running}{\def\cd@P{
+  {0.10,0.84}{0.07,0.73}{0,0.46}{0.20,0.62}{-0.12,0.50}%
+  {0.16,0.30}{0.10,0.08}{-0.06,0.24}{-0.22,0.16}}\def\cd@seat{0}}
+\cd@pose{seated}{\def\cd@P{
+  {0,0.67}{0,0.55}{0,0.27}{0.15,0.33}{0.12,0.33}%
+  {0.20,0.29}{0.21,0}{0.18,0.28}{0.19,0}}\def\cd@seat{1}}
+\cd@pose{crouching}{\def\cd@P{
+  {0.07,0.58}{0.04,0.47}{-0.04,0.22}{0.16,0.24}{0.12,0.20}%
+  {0.12,0.30}{0.10,0}{0.02,0.06}{-0.14,0}}\def\cd@seat{0}}
+\cd@pose{lying}{\def\cd@P{
+  {0.42,0.08}{0.30,0.08}{0,0.08}{0.15,0.03}{0.12,0.13}%
+  {-0.22,0.07}{-0.45,0.04}{-0.22,0.10}{-0.45,0.11}}\def\cd@seat{0}}
+\cd@pose{leaping}{\def\cd@P{
+  {0.04,1.00}{0.03,0.88}{0,0.60}{0.16,1.04}{-0.12,1.00}%
+  {0.14,0.42}{0.04,0.26}{-0.08,0.40}{-0.20,0.30}}\def\cd@seat{0}}
+\def\cd@unpackpose#1#2#3#4#5#6#7#8#9{%
+  \def\cd@fh{#1}\def\cd@fs{#2}\def\cd@fp{#3}\def\cd@fa{#4}\def\cd@fb{#5}%
+  \def\cd@fk{#6}\def\cd@ff{#7}\def\cd@fkk{#8}\def\cd@fff{#9}}
+
+% framing: where the figure is cut (figure units from the ground)
+\def\cd@cut@full{0}\def\cd@cut@american{0.28}
+\def\cd@cut@bust{0.56}\def\cd@cut@head{0.78}
+
+% \cd@drawcharacter{key}{options}
+\newcommand\cd@drawcharacter[2]{%
+  \begingroup
+  \cd@item@defaults \pgfkeys{/comicdesign/item/.cd,#2}%
+  \cd@entrystyle{character}{#1}%
+  % pose
+  \ifcsname cd@pose@\cd@i@pose\endcsname
+    \csname cd@pose@\cd@i@pose\endcsname \def\cd@poseknown{1}%
+  \else \cd@pose@standing \def\cd@poseknown{0}\fi
+  \expandafter\cd@unpackpose\cd@P
+  % framing
+  \ifcsname cd@cut@\cd@i@framing\endcsname
+    \edef\cd@cut{\csname cd@cut@\cd@i@framing\endcsname}%
+  \else
+    \ClassWarning{comicdesign}{Unknown framing `\cd@i@framing'}\def\cd@cut{0}\fi
+  % size: visible height -> full figure unit
+  \cd@len\cd@vh{\cd@i@height}{\cd@bh}%
+  \pgfmathsetlengthmacro\cd@H{\cd@vh/(1-\cd@cut)}%
+  % base point (cut line) and direction
+  \cd@pat{}{0.5,0.95}%
+  \let\cd@ax\cd@px \let\cd@ay\cd@py
+  \pgfmathsetlengthmacro\cd@oy{\cd@ay-\cd@cut*\cd@H}%
+  \def\cd@d{1}\def\cd@t{left}\ifx\cd@i@facing\cd@t \def\cd@d{-1}\fi
+  \pgfmathsetlengthmacro\cd@lw{max(0.4pt,0.018*\cd@H)}%  limbs
+  \pgfmathsetlengthmacro\cd@hw{max(0.4pt,0.010*\cd@H)}%  head outline
+  \pgfmathsetlengthmacro\cd@tw{0.09*\cd@H}%              torso
+  \begin{scope}
+    \ifdim\cd@cut pt>0pt
+      \clip (\cd@ax-2*\cd@H,\cd@ay) rectangle (\cd@ax+2*\cd@H,\cd@ay+2*\cd@H);
+    \fi
+    \begin{scope}[shift={(\cd@ax,\cd@oy)}, x=\cd@H, y=\cd@H, xscale=\cd@d,
+                  line cap=round, line join=round]
+      \ifnum\cd@seat=1
+        \fill[black!15] (-0.12,0) rectangle (0.14,0.25);
+      \fi
+      % legs and arms
+      \draw[color=\cd@ecolor, line width=\cd@lw]
+        (\cd@fp) -- (\cd@fk) -- (\cd@ff)
+        (\cd@fp) -- (\cd@fkk) -- (\cd@fff)
+        (\cd@fs) -- (\cd@fa)  (\cd@fs) -- (\cd@fb);
+      % torso
+      \draw[color=\cd@ecolor!40, line width=\cd@tw] (\cd@fs) -- (\cd@fp);
+      % head
+      \def\cd@t{back}%
+      \ifx\cd@i@facing\cd@t
+        \filldraw[draw=\cd@ecolor, fill=\cd@ecolor!60, line width=\cd@hw]
+          (\cd@fh) circle (0.08);
+      \else
+        \filldraw[draw=\cd@ecolor, fill=\cd@ecolor!12, line width=\cd@hw]
+          (\cd@fh) circle (0.08);
+        \def\cd@t{front}%
+        \ifx\cd@i@facing\cd@t
+          \fill[fill=\cd@ecolor] ($(\cd@fh)+(-0.03,0.01)$) circle (0.012)
+                            ($(\cd@fh)+(0.03,0.01)$) circle (0.012);
+        \else
+          \fill[fill=\cd@ecolor] ($(\cd@fh)+(0.075,0.025)$) -- ++(0.04,-0.035)
+                            -- ++(-0.04,-0.015) -- cycle;
+        \fi
+      \fi
+      \coordinate (cd-chest) at ($(\cd@fs)!0.4!(\cd@fp)$);
+      \coordinate (cd-top) at ($(\cd@fh)+(0,0.09)$);
+    \end{scope}
+    % mark on the chest (not mirrored)
+    \pgfmathsetlengthmacro\cd@ms{0.09*\cd@H}%
+    \node[cd mark/\cd@emark, draw=\cd@ecolor, fill=white, line width=0.5pt,
+          minimum size=\cd@ms, inner sep=0pt] at (cd-chest) {};
+  \end{scope}
+  % draft label above the head
+  \ifcd@showlabel
+    \node[cd item label, anchor=south] at (cd-top)
+      {\cd@eshort\ifnum\cd@poseknown=0\ \textperiodcentered\ \cd@i@pose
+       \else\def\cd@t{standing}\ifx\cd@i@pose\cd@t\else
+       \ \textperiodcentered\ \cd@i@pose\fi\fi};
+  \fi
+  \endgroup}
+
+%% ---- Props, details, elements --------------------------------------
+% \cd@drawprop{key}{options}: the prop's mark; size = fraction of the
+% panel height (or a length)
+\newcommand\cd@drawprop[2]{%
+  \begingroup
+  \cd@item@defaults \pgfkeys{/comicdesign/item/.cd,#2}%
+  \cd@entrystyle{prop}{#1}%
+  \cd@pat{}{0.5,0.5}%
+  \ifx\cd@i@size\@empty \def\cd@i@size{0.12}\fi
+  \cd@len\cd@ms{\cd@i@size}{\cd@bh}%
+  \node[cd mark/\cd@emark, draw=\cd@ecolor, fill=\cd@ecolor!25,
+        line width=0.8pt, minimum size=\cd@ms, inner sep=0pt]
+    (cd-prop) at (\cd@px,\cd@py) {};
+  \ifcd@showlabel
+    \node[cd item label, anchor=north] at (cd-prop.south) {\cd@eshort};
+  \fi
+  \endgroup}
+
+% \cd@drawdetail{key}{text}{options}
+\newcommand\cd@drawdetail[3]{%
+  \begingroup
+  \cd@item@defaults \pgfkeys{/comicdesign/item/.cd,#3}%
+  \cd@entrystyle{character}{#1}%
+  \cd@pat{}{0.5,0.5}\cd@psize{0.5,0.4}%
+  \node[draw=\cd@ecolor, fill=\cd@ecolor!12, line width=0.8pt,
+        rounded corners=2mm, minimum width=\cd@sw, minimum height=\cd@sh,
+        text width=\cd@sw-4mm, align=center, font=\sffamily\small,
+        text=\cd@ecolor!70!black]
+    (cd-detail) at (\cd@px,\cd@py)
+    {\ifcd@showlabel\cd@eshort\ \textperiodcentered\ \fi #2};
+  \pgfmathsetlengthmacro\cd@ms{min(4mm,0.15*\cd@sh)}%
+  \node[cd mark/\cd@emark, draw=\cd@ecolor, fill=white, line width=0.5pt,
+        minimum size=\cd@ms, inner sep=0pt, anchor=north west]
+    at ($(cd-detail.north west)+(1.5mm,-1.5mm)$) {};
+  \endgroup}
+
+% \cd@drawelement{text}{options}
+\newcommand\cd@drawelement[2]{%
+  \begingroup
+  \cd@item@defaults \pgfkeys{/comicdesign/item/.cd,#2}%
+  \cd@pat{}{0.5,0.5}\cd@psize{0.3,0.2}%
+  \node[draw=black!45, dash pattern=on 3pt off 2pt, line width=0.6pt,
+        fill=black!4, rounded corners=1mm,
+        minimum width=\cd@sw, minimum height=\cd@sh,
+        text width=\cd@sw-3mm, align=center, font=\sffamily\scriptsize,
+        text=black!65]
+    at (\cd@px,\cd@py) {#1};
+  \endgroup}
+
+%% ---- User commands (inside a panel) --------------------------------
+\NewDocumentCommand\character{m O{}}{\cd@dispatch{\cd@drawcharacter{#1}{#2}}{#2}}
+\NewDocumentCommand\prop{m O{}}{\cd@dispatch{\cd@drawprop{#1}{#2}}{#2}}
+\NewDocumentCommand\detail{m m O{}}{\cd@dispatch{\cd@drawdetail{#1}{#2}{#3}}{#3}}
+\NewDocumentCommand\element{m O{}}{\cd@dispatch{\cd@drawelement{#1}{#2}}{#2}}
 
 %% ------------------------------------------------------------------
 %% Draft decorations
