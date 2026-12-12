@@ -1,0 +1,33 @@
+# LaTeX auxiliary files
+*.aux
+*.log
+*.out
+*.toc
+*.lof
+*.lot
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.synctex(busy)
+*.bbl
+*.blg
+*.bcf
+*.run.xml
+*.idx
+*.ilg
+*.ind
+*.nav
+*.snm
+*.vrb
+*.xdv
+*.dvi
+
+# Generated PDFs in examples (keep the documentation PDF, if any)
+examples/*.pdf
+
+# Editors / OS
+.DS_Store
+*~
+*.swp
+.vscode/
+
