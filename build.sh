@@ -103,9 +103,9 @@ if [ $MAKE_CTAN -eq 1 ]; then
   fi
   STAGE="dist/stage/comicdesign"
   rm -rf dist
-  mkdir -p "$STAGE/doc" "$STAGE/examples"
+  mkdir -p "$STAGE/examples"
   cp README.md comicdesign.cls "$STAGE/"
-  cp doc/*.tex doc/*.pdf "$STAGE/doc/"
+  cp doc/*.tex doc/*.pdf "$STAGE/"
   cp examples/*.tex examples/*.pdf "$STAGE/examples/"
   find "$STAGE" -type f -exec chmod 644 {} +
   find "$STAGE" -type d -exec chmod 755 {} +
